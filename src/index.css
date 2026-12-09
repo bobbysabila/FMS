@@ -1,0 +1,203 @@
+@import "tailwindcss";
+
+/* ---- Theme surfaces: mine-office paper / dispatch-console coal ---- */
+:root {
+  /* Brand: Graphite / Bone / Ignition Orange */
+  --graphite: #17181B;
+  --bone: #ECE8E1;
+  --orange: #FF5A1F;
+  --orange-dark: #E04D18;
+
+  --bg: #F5F3EF;
+  --card: #ffffff;
+  --tint: #EDEAE4;
+  --ink: #17181B;
+  --mut: #6B6D71;
+  --line: #DDD9D2;
+  --line2: #C7C3BB;
+  --hi: var(--orange);
+  --hi-ink: #ffffff;
+  --up: #16a34a;
+  --sb: #2563eb;
+  --dn: #dc2626;
+  --dl: #f59e0b;
+  --shadow: 0 1px 3px rgba(23,24,27,0.06), 0 6px 16px rgba(23,24,27,0.05);
+  --radius: 12px;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #111214;
+  --card: var(--graphite);
+  --tint: #1E1F23;
+  --ink: var(--bone);
+  --mut: #9B9D9F;
+  --line: #2A2B30;
+  --line2: #3A3B42;
+  --hi: var(--orange);
+  --hi-ink: #ffffff;
+  --up: #34d399;
+  --sb: #60a5fa;
+  --dn: #fb7185;
+  --dl: #fbbf24;
+  --shadow: 0 4px 12px rgba(0,0,0,0.5), 0 1px 3px rgba(0,0,0,0.3);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-tint: var(--tint);
+  --color-ink: var(--ink);
+  --color-mut: var(--mut);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-hi: var(--hi);
+  --color-hi-ink: var(--hi-ink);
+  --color-up: var(--up);
+  --color-sb: var(--sb);
+  --color-dn: var(--dn);
+  --color-dl: var(--dl);
+  --color-orange: var(--orange);
+  --color-graphite: var(--graphite);
+  --color-bone: var(--bone);
+
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Space Mono", ui-monospace, monospace;
+  
+  --radius-xl: var(--radius);
+}
+
+html,
+body {
+  background: var(--bg);
+}
+body {
+  color: var(--ink);
+  overflow-x: hidden;
+  font-feature-settings: "tnum" 0;
+}
+
+::selection {
+  background: var(--hi);
+  color: var(--hi-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--hi);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: var(--tint);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line2);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--mut);
+}
+
+/* Hazard accent line (no stripes) */
+.hazard {
+  background: var(--line);
+}
+.hazard-dim {
+  background: var(--line2);
+}
+
+/* Dense data tables */
+.tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.tbl th {
+  text-align: left;
+  font-family: "Space Mono", ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--mut);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line2);
+  white-space: nowrap;
+}
+.tbl td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.tbl tbody tr:hover {
+  background: var(--tint);
+}
+.tbl .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tbl tfoot td {
+  font-weight: 700;
+  border-bottom: none;
+  background: var(--tint);
+}
+
+/* number inputs without spinners */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+@keyframes blip {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+.blip {
+  animation: blip 1.4s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  section,
+  table {
+    break-inside: avoid;
+  }
+}
