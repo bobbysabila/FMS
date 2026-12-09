@@ -1,3 +1,5 @@
+"use client";
+
 /**
  * Styled XLSX & PDF export for shift summaries.
  * Uses xlsx-js-style for coloured/bordered Excel cells,
@@ -96,12 +98,14 @@ export function exportShiftXLSX(state: State, rec: ShiftRec, now: number) {
   const wb = XLSX.utils.book_new();
 
   /* ---- Sheet 1: Summary ---- */
-  const rows: any[][] = [];
+  const rows: ReturnType<typeof sc>[][] = [];
 
   // Title
-  rows.push([sc(`Shift Summary — ${rec.shift === "day" ? "Day" : "Night"} shift, ${longDate(rec.date)}`, {
-    font: { bold: true, sz: 14, name: "Arial", color: { rgb: "17181B" } },
-  })]);
+  rows.push([
+    sc(`Shift Summary — ${rec.shift === "day" ? "Day" : "Night"} shift, ${longDate(rec.date)}`, {
+      font: { bold: true, sz: 14, name: "Arial", color: { rgb: "17181B" } },
+    }),
+  ]);
   rows.push([]);
 
   // KPI row
@@ -122,7 +126,20 @@ export function exportShiftXLSX(state: State, rec: ShiftRec, now: number) {
   rows.push([]);
 
   // Unit table
-  const th = ["Unit", "Type", "Operator(s)", "Excavator(s)", "Location / dump", "Ready h", "Delay h", "Standby h", "Down h", "Avail.", "Util.", "Est. fuel"];
+  const th = [
+    "Unit",
+    "Type",
+    "Operator(s)",
+    "Excavator(s)",
+    "Location / dump",
+    "Ready h",
+    "Delay h",
+    "Standby h",
+    "Down h",
+    "Avail.",
+    "Util.",
+    "Est. fuel",
+  ];
   rows.push(th.map((h) => sc(h, HDR_STYLE)));
 
   m.units.forEach((u) => {
@@ -159,7 +176,13 @@ export function exportShiftXLSX(state: State, rec: ShiftRec, now: number) {
 
   rows.push([]);
   rows.push([sc("Top delays and losses (Fleet total)", { font: { bold: true, sz: 11, name: "Arial" } })]);
-  rows.push([sc("Code", HDR_STYLE), sc("Description", HDR_STYLE), sc("Category", HDR_STYLE), sc("Hours", HDR_STYLE), sc("Share", HDR_STYLE)]);
+  rows.push([
+    sc("Code", HDR_STYLE),
+    sc("Description", HDR_STYLE),
+    sc("Category", HDR_STYLE),
+    sc("Hours", HDR_STYLE),
+    sc("Share", HDR_STYLE),
+  ]);
   m.top.forEach((t) => {
     rows.push([
       sc(t.code, CELL_BOLD),
@@ -176,22 +199,42 @@ export function exportShiftXLSX(state: State, rec: ShiftRec, now: number) {
 
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws["!cols"] = [
-    { wch: 14 }, { wch: 14 }, { wch: 24 }, { wch: 20 }, { wch: 24 },
-    { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 12 },
+    { wch: 14 },
+    { wch: 14 },
+    { wch: 24 },
+    { wch: 20 },
+    { wch: 24 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 12 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 12 },
   ];
   ws["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 11 } }];
   XLSX.utils.book_append_sheet(wb, ws, "Summary");
 
   /* ---- Sheet 2: Per Equipment Delays ---- */
-  const rows2: any[][] = [];
+  const rows2: ReturnType<typeof sc>[][] = [];
   rows2.push([sc("Top delays and losses (Per equipment)", { font: { bold: true, sz: 12, name: "Arial" } })]);
   rows2.push([]);
 
   m.units.forEach((u) => {
     const uTop = perUnitDelays(u);
     if (!uTop.length) return;
-    rows2.push([sc(`${u.id} — ${u.m.make} ${u.m.model} (${u.m.type})`, { font: { bold: true, sz: 11, name: "Arial", color: { rgb: "FF5A1F" } } })]);
-    rows2.push([sc("Code", HDR_STYLE), sc("Description", HDR_STYLE), sc("Category", HDR_STYLE), sc("Hours", HDR_STYLE), sc("Share", HDR_STYLE)]);
+    rows2.push([
+      sc(`${u.id} — ${u.m.make} ${u.m.model} (${u.m.type})`, {
+        font: { bold: true, sz: 11, name: "Arial", color: { rgb: "FF5A1F" } },
+      }),
+    ]);
+    rows2.push([
+      sc("Code", HDR_STYLE),
+      sc("Description", HDR_STYLE),
+      sc("Category", HDR_STYLE),
+      sc("Hours", HDR_STYLE),
+      sc("Share", HDR_STYLE),
+    ]);
     uTop.forEach((t) => {
       rows2.push([
         sc(t.code, CELL_BOLD),
@@ -276,7 +319,20 @@ export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
 
   // Unit table
   html += `<table><thead><tr>`;
-  ["Unit", "Type", "Operator(s)", "Excavator(s)", "Location / dump", "Ready h", "Delay h", "Standby h", "Down h", "Avail.", "Util.", "Est. fuel"].forEach((h, i) => {
+  [
+    "Unit",
+    "Type",
+    "Operator(s)",
+    "Excavator(s)",
+    "Location / dump",
+    "Ready h",
+    "Delay h",
+    "Standby h",
+    "Down h",
+    "Avail.",
+    "Util.",
+    "Est. fuel",
+  ].forEach((h, i) => {
     html += `<th${i >= 5 ? ' class="n"' : ""}>${h}</th>`;
   });
   html += `</tr></thead><tbody>`;

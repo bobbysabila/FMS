@@ -1,3 +1,5 @@
+"use client";
+
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -5,6 +7,19 @@ import type {
   SelectHTMLAttributes,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  BarChart,
+  Bar as ReBar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
 import { CATS, ICON_PATHS, TL, type CatKey, type MType } from "../data/ffp";
 import type { MStatus } from "../lib/store";
 
@@ -23,8 +38,8 @@ export const TYPE_COLORS: Record<string, string> = {
 /* ---------------- primitives ---------------- */
 
 export function Hazard({ className = "" }: { className?: string }) {
-  return null;
   void className;
+  return null;
 }
 
 export function Panel({
@@ -265,7 +280,6 @@ export function PageHead({
         </div>
         {right && <div className="flex flex-wrap items-center gap-2">{right}</div>}
       </div>
-
     </div>
   );
 }
@@ -376,20 +390,6 @@ export function Segmented<T extends string>({
   );
 }
 
-import {
-  PieChart,
-  Pie,
-  Cell,
-  ResponsiveContainer,
-  BarChart,
-  Bar as ReBar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
-
 export function Donut({
   data,
   colors,
@@ -418,8 +418,8 @@ export function Donut({
               <Cell key={`cell-${index}`} fill={colors[index % colors.length]} stroke="none" />
             ))}
           </Pie>
-          <Tooltip 
-            contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+          <Tooltip
+            contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
           />
         </PieChart>
       </ResponsiveContainer>
@@ -439,7 +439,7 @@ export function SimpleBarChart({
   bars,
   height = 300,
 }: {
-  data: any[];
+  data: Record<string, string | number>[];
   xAxisKey: string;
   bars: { key: string; color: string; name: string }[];
   height?: number;
@@ -449,35 +449,41 @@ export function SimpleBarChart({
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
-          <XAxis 
-            dataKey={xAxisKey} 
-            axisLine={false} 
-            tickLine={false} 
+          <XAxis
+            dataKey={xAxisKey}
+            axisLine={false}
+            tickLine={false}
             tick={{ fontSize: 10, fill: "var(--mut)" }}
             dy={10}
           />
-          <YAxis 
-            axisLine={false} 
-            tickLine={false} 
+          <YAxis
+            axisLine={false}
+            tickLine={false}
             tick={{ fontSize: 10, fill: "var(--mut)" }}
           />
-          <Tooltip 
-            cursor={{ fill: 'var(--tint)' }}
-            contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', backgroundColor: 'var(--card)', color: 'var(--ink)' }}
+          <Tooltip
+            cursor={{ fill: "var(--tint)" }}
+            contentStyle={{
+              borderRadius: "8px",
+              border: "none",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+              backgroundColor: "var(--card)",
+              color: "var(--ink)",
+            }}
           />
-          <Legend 
-            verticalAlign="top" 
-            align="left" 
+          <Legend
+            verticalAlign="top"
+            align="left"
             iconType="circle"
-            wrapperStyle={{ paddingBottom: '20px', fontSize: '12px' }}
+            wrapperStyle={{ paddingBottom: "20px", fontSize: "12px" }}
           />
           {bars.map((b) => (
-            <ReBar 
-              key={b.key} 
-              dataKey={b.key} 
-              fill={b.color} 
-              name={b.name} 
-              radius={[4, 4, 0, 0]} 
+            <ReBar
+              key={b.key}
+              dataKey={b.key}
+              fill={b.color}
+              name={b.name}
+              radius={[4, 4, 0, 0]}
               barSize={24}
             />
           ))}

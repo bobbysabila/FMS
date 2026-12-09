@@ -1,3 +1,5 @@
+"use client";
+
 import {
   createContext,
   useCallback,
@@ -7,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import * as XLSX from "xlsx";
 import {
   BUCKET_OF,
   CODE,
@@ -124,7 +127,7 @@ function mkUnit(
   };
 }
 
-function seed(): State {
+export function seed(): State {
   const today = todayStr();
   const yday = addDays(today, -1);
   const state: State = {
@@ -324,12 +327,14 @@ function seed(): State {
 
 function load(): State {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const x = JSON.parse(raw) as State;
-      if (x && x.machines?.length) {
-        const fresh = seed();
-        return { ...fresh, ...x, date: todayStr(), adate: x.adate || todayStr() };
+    if (typeof window !== "undefined") {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const x = JSON.parse(raw) as State;
+        if (x && x.machines?.length) {
+          const fresh = seed();
+          return { ...fresh, ...x, date: todayStr(), adate: x.adate || todayStr() };
+        }
       }
     }
   } catch {
@@ -458,9 +463,11 @@ export function shiftModel(state: State, rec: ShiftRec, now: number): ShiftModel
     const u = rec.units[id];
     const M = metricsOf(u.ev, ws, end);
     const allOps = [...new Set(u.op.map((x) => x.n).filter(Boolean))];
-    const allPlaces = [...new Set(
-      (m.type === "Haul truck" ? u.dump : u.loc).map((x) => x.n).filter(Boolean)
-    )];
+    const allPlaces = [
+      ...new Set(
+        (m.type === "Haul truck" ? u.dump : u.loc).map((x) => x.n).filter(Boolean)
+      ),
+    ];
     const allExcs = [...new Set(u.asg.map((x) => x.n).filter(Boolean))];
     units.push({
       id,
@@ -677,8 +684,6 @@ export function alerts(state: State): Alert[] {
 
 /* ============================ exports ============================ */
 
-import * as XLSX from "xlsx";
-
 export function downloadXLSX(name: string, sheets: { name: string; rows: (string | number)[][] }[]) {
   const wb = XLSX.utils.book_new();
   sheets.forEach((sh) => {
@@ -716,6 +721,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<State>(load);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const syncTimer = useRef<number | undefined>(undefined);
 
   const set = useCallback((fn: (draft: State) => void) => {
     setS((prev) => {
@@ -733,9 +739,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(() => {
     localStorage.removeItem(KEY);
-    setS(seed());
+    const fresh = seed();
+    setS(fresh);
+    fetch("/api/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fresh),
+    }).catch(() => {});
     say("All saved data reset to the demo fleet.");
   }, [say]);
+
+  /* Hydrate from server if localStorage had no saved state on initial load */
+  useEffect(() => {
+    const hasLocal = typeof window !== "undefined" && !!localStorage.getItem(KEY);
+    fetch("/api/state")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((remote: { state?: State } | null) => {
+        if (!hasLocal && remote?.state?.machines?.length) {
+          setS((prev) => ({
+            ...prev,
+            ...remote.state,
+            date: todayStr(),
+            adate: remote.state?.adate || todayStr(),
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     try {
@@ -743,6 +773,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage full or blocked */
     }
+    window.clearTimeout(syncTimer.current);
+    syncTimer.current = window.setTimeout(() => {
+      fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(s),
+      }).catch(() => {});
+    }, 600);
   }, [s]);
 
   useEffect(() => {

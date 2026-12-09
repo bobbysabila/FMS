@@ -1,4 +1,6 @@
-import { useState } from "react";
+"use client";
+
+import { useEffect, useState } from "react";
 import { StoreProvider, useStore, nowShift } from "./lib/store";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -14,13 +16,13 @@ import {
   Sun,
 } from "lucide-react";
 import { Chip, type Route } from "./components/ui";
-import Dashboard from "./pages/Dashboard";
-import Plan from "./pages/Plan";
-import Dispatch from "./pages/Dispatch";
-import Actuals from "./pages/Actuals";
-import Shifts from "./pages/Shifts";
-import Codes from "./pages/Codes";
-import Rates from "./pages/Rates";
+import Dashboard from "./views/Dashboard";
+import Plan from "./views/Plan";
+import Dispatch from "./views/Dispatch";
+import Actuals from "./views/Actuals";
+import Shifts from "./views/Shifts";
+import Codes from "./views/Codes";
+import Rates from "./views/Rates";
 import { useClock } from "./lib/hooks";
 
 const NAV: { id: Route; label: string; icon: typeof Gauge }[] = [
@@ -118,9 +120,7 @@ function Shell() {
           <div className="mb-3 flex items-center justify-between font-mono text-[0.6rem] uppercase tracking-wider text-mut">
             <span>{time}</span>
             <span className="flex items-center gap-1.5">
-              <i
-                className={`size-1.5 rounded-full ${live ? "bg-dl blip" : "bg-line2"}`}
-              />
+              <i className={`size-1.5 rounded-full ${live ? "bg-dl blip" : "bg-line2"}`} />
               {live ? "shift live" : "idle"}
             </span>
           </div>
@@ -166,7 +166,6 @@ function Shell() {
         <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
           {NAV.map((n) => navBtn(n, true))}
         </div>
-
       </header>
 
       {/* ---- content ---- */}
@@ -200,6 +199,16 @@ function Shell() {
 }
 
 export default function App() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return <div className="min-h-screen bg-bg text-ink" />;
+  }
+
   return (
     <StoreProvider>
       <Shell />
