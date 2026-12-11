@@ -1,6 +1,6 @@
 # Fleet Management System
 
-**Live site (GitHub Pages):** [https://bobbysabila.github.io/fleet-fuel-planner/](https://bobbysabila.github.io/fleet-fuel-planner/)
+**Live site (GitHub Pages):** [https://bobbysabila.github.io/FMS/](https://bobbysabila.github.io/FMS/)
 
 The root `index.html` is a self-contained production bundle, so GitHub Pages works directly with **Source: Deploy from a branch** → **`main` / `/ (root)`**. All fleet machines, operators (with ID numbers and crews), model qualifications, plans, dispatches, actuals, and equipment-log reports persist in `localStorage` on GitHub Pages and also sync with PostgreSQL when running the Next.js server.
 
