@@ -1,22 +1,38 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Fleet Management System",
   description:
-    "Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. Dashboard, 24-hour fuel plan, live dispatch board, actuals, TUM status codes and burn rates.",
+    "Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. Fuel plan, live dispatch board, actuals, equipment reports, TUM status codes and burn rates.",
+  manifest: "/manifest.webmanifest",
+  applicationName: "FMS",
+  appleWebApp: { capable: true, title: "FMS", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    shortcut: "/favicon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0a0b09",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
-        <meta name="theme-color" content="#0a0b09" />
-        <link
-          rel="icon"
-          href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0b09'/%3E%3Cpath d='M16 4c5 6.5 8 10.8 8 15a8 8 0 0 1-16 0c0-4.2 3-8.5 8-15z' fill='%23D4FF24'/%3E%3C/svg%3E"
-        />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="FMS" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link

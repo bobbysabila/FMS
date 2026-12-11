@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import postcss from "postcss";
@@ -33,7 +33,15 @@ const html = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="Fleet Management System: fuel planning, live dispatch, actuals, editable equipment reports, operators and burn rates." />
   <meta name="theme-color" content="#0a0b09" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0b09'/%3E%3Cpath d='M16 4c5 6.5 8 10.8 8 15a8 8 0 0 1-16 0c0-4.2 3-8.5 8-15z' fill='%23FF5A1F'/%3E%3C/svg%3E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="FMS" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png" />
+  <link rel="shortcut icon" type="image/png" href="favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
@@ -49,5 +57,9 @@ const html = `<!doctype html>
 `;
 
 await writeFile("index.html", html);
+await cp("public/icons", "icons", { recursive: true });
+await cp("public/manifest.webmanifest", "manifest.webmanifest");
+await cp("public/favicon.png", "favicon.png");
+await cp("public/apple-touch-icon.png", "apple-touch-icon.png");
 await writeFile(".nojekyll", "");
 console.log(`GitHub Pages bundle updated: ${Math.round(Buffer.byteLength(html) / 1024)} KB`);

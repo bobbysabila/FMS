@@ -46,16 +46,27 @@ const NAV: { id: Route; label: string; icon: typeof Gauge }[] = [
 
 function Logo({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange">
-        <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+    <div
+      className={
+        collapsed
+          ? "flex w-full flex-col items-center gap-1 leading-none"
+          : "flex items-center gap-2.5"
+      }
+      title={collapsed ? "Fleet Management System" : undefined}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-5">
           <path
             d="M12 3c4 5.2 6.5 8.7 6.5 12a6.5 6.5 0 0 1-13 0C5.5 11.7 8 8.2 12 3z"
             fill="#fff"
           />
         </svg>
       </span>
-      {!collapsed && (
+      {collapsed ? (
+        <b className="block max-w-full truncate font-display text-[0.72rem] font-extrabold uppercase leading-none tracking-tight text-ink">
+          FMS
+        </b>
+      ) : (
         <span className="leading-none">
           <b className="block font-display text-sm font-extrabold uppercase tracking-tight text-ink [font-stretch:120%]">
             Fleet Management
@@ -108,8 +119,12 @@ function Shell() {
         aria-label={n.label}
         title={iconOnly ? n.label : undefined}
         onClick={() => go(n.id)}
-        className={`flex items-center gap-3 whitespace-nowrap px-4 py-3 font-sans text-sm font-bold tracking-tight transition-all duration-200 ${
-          mobile ? "rounded-lg border border-line" : iconOnly ? "mx-3 justify-center rounded-xl px-0" : "mx-3 rounded-xl"
+        className={`flex items-center gap-3 whitespace-nowrap font-sans text-sm font-bold tracking-tight transition-all duration-200 ${
+          mobile
+            ? "rounded-lg border border-line px-4 py-3"
+            : `w-full rounded-none border-l-2 py-3 pr-4 ${iconOnly ? "justify-center pl-3.5" : "pl-4"} ${
+                on ? "border-orange" : "border-transparent"
+              }`
         } ${
           on
             ? mobile
@@ -146,7 +161,7 @@ function Shell() {
           collapsed ? "w-16" : "w-56"
         }`}
       >
-        <div className={`flex items-center border-b border-line py-4 ${collapsed ? "justify-center px-2" : "px-4"}`}>
+        <div className={`flex items-center border-b border-line ${collapsed ? "justify-center px-1 py-3" : "px-4 py-4"}`}>
           <Logo collapsed={collapsed} />
         </div>
         <nav aria-label="Fleet sections" className="flex-1 overflow-y-auto py-3">

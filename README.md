@@ -1,6 +1,6 @@
 # Fleet Management System
 
-**Live site (GitHub Pages):** [https://bobbysabila.github.io/FMS/](https://bobbysabila.github.io/FMS/)
+**Live site (GitHub Pages):** [https://bobbysabila.github.io/fleet-fuel-planner/](https://bobbysabila.github.io/fleet-fuel-planner/)
 
 The root `index.html` is a self-contained production bundle, so GitHub Pages works directly with **Source: Deploy from a branch** → **`main` / `/ (root)`**. All fleet machines, operators (with ID numbers and crews), model qualifications, plans, dispatches, actuals, and equipment-log reports persist in `localStorage` on GitHub Pages and also sync with PostgreSQL when running the Next.js server.
 
@@ -19,6 +19,10 @@ Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. B
 - **Burn rates** — add or remove machines and edit burn rates, status, and planning priority. Each new make/model gets an **Operates** column automatically; matching machines share one column. When the last active unit for a model is removed, its column hides and any qualifications stay saved for that model. Removed machines remain visible in recorded shifts.
 - **Exports** — styled Excel workbooks and print-ready PDF shift summaries, plus CSV/Excel exports for plans, actuals, and burn rates.
 - **Theming** — dark and light dispatch-console themes with a graphite / bone / ignition-orange palette.
+
+## PWA and icons
+
+The app installs as a PWA named **FMS** with a custom droplet icon: `public/manifest.webmanifest`, `public/icons/icon-192.png`, `public/icons/icon-512.png`, `public/icons/maskable-512.png`, plus `favicon.png` and `apple-touch-icon.png`. `scripts/build-pages.mjs` copies these next to the generated `index.html` so the GitHub Pages build installs the same way. After changing any icon, replace the PNG files, then rebuild.
 
 ## Updating GitHub Pages
 
