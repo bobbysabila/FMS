@@ -146,18 +146,8 @@ function Shell() {
           collapsed ? "w-16" : "w-56"
         }`}
       >
-        <div className={`flex items-center border-b border-line py-4 ${collapsed ? "justify-center px-2" : "justify-between px-4"}`}>
+        <div className={`flex items-center border-b border-line py-4 ${collapsed ? "justify-center px-2" : "px-4"}`}>
           <Logo collapsed={collapsed} />
-          <button
-            type="button"
-            onClick={() => setCollapsed((v) => !v)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className={`shrink-0 border border-line2 p-1.5 text-mut transition-colors hover:border-hi hover:text-hi ${collapsed ? "mt-2" : ""}`}
-          >
-            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-          </button>
         </div>
         <nav aria-label="Fleet sections" className="flex-1 overflow-y-auto py-3">
           {NAV.map((n) => navBtn(n))}
@@ -172,6 +162,19 @@ function Shell() {
               </span>
             </div>
           )}
+          <div className={`mb-2 flex gap-2 ${collapsed ? "flex-col" : ""}`}>
+            <button
+              type="button"
+              onClick={() => setCollapsed((v) => !v)}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="flex flex-1 items-center justify-center gap-2 border border-line2 px-2 py-2 font-mono text-[0.62rem] uppercase tracking-wider text-mut transition-colors hover:border-hi hover:text-hi"
+            >
+              {collapsed ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
+              {!collapsed && "Collapse"}
+            </button>
+          </div>
           <div className={`flex gap-2 ${collapsed ? "flex-col" : ""}`}>
             <button
               onClick={toggleTheme}

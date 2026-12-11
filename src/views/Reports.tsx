@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   nowShift,
   printReport,
@@ -33,6 +33,7 @@ import {
   Btn,
   Chip,
   Empty,
+  Modal,
   PageHead,
   Panel,
   Segmented,
@@ -43,7 +44,8 @@ import {
 } from "../components/ui";
 import { SummaryPanel, Timeline } from "../components/ShiftBits";
 import { useOperatorQualifications } from "../lib/operator-qualifications";
-import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, Trash2 } from "lucide-react";
+import { changeReportTab, visibleReportTabs } from "../lib/report-tabs";
+import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, RotateCcw, Trash2, X } from "lucide-react";
 
 const SLOT = 15 * 60 * 1000;
 const SLOTS = 48;
@@ -103,42 +105,85 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
   const [date, setDate] = useState(() => s.adate || todayStr());
   const [shift, setShift] = useState<ShiftKey>(() => nowShift(s.dayStart).shift);
   const [unitId, setUnitId] = useState("");
+  const [showTabPicker, setShowTabPicker] = useState(false);
+  const [tabToAdd, setTabToAdd] = useState("");
 
   const machinesById = useMemo(
     () => new Map([...s.archivedMachines, ...s.machines].map((m) => [m.id, m])),
     [s.archivedMachines, s.machines]
   );
 
-  const rec = s.shifts[sk(date, shift)] ?? null;
-  const unitIds = useMemo(() => {
-    if (!rec) return [];
-    return Object.keys(rec.units).sort((a, b) => {
-      const ma = machinesById.get(a);
-      const mb = machinesById.get(b);
-      return (ma?.type ?? "").localeCompare(mb?.type ?? "") || a.localeCompare(b);
+  const shiftKey = sk(date, shift);
+  const rec = s.shifts[shiftKey] ?? null;
+  const tabPreferences = s.reportTabs?.[shiftKey];
+  const availableIds = useMemo(() => {
+    const savedReportIds = Object.keys(s.reports ?? {})
+      .filter((key) => key.startsWith(`${shiftKey}|`))
+      .map((key) => key.slice(shiftKey.length + 1));
+    const ids = [...new Set([...s.machines.map((m) => m.id), ...Object.keys(rec?.units ?? {}), ...savedReportIds])];
+    return ids.filter((id) => machinesById.has(id)).sort((a, b) => {
+      const ma = machinesById.get(a)!;
+      const mb = machinesById.get(b)!;
+      const rank = (type: MType) => type === "Excavator" ? 0 : type === "Haul truck" ? 1 : 2;
+      return rank(ma.type) - rank(mb.type) || ma.type.localeCompare(mb.type) ||
+        a.localeCompare(b, undefined, { numeric: true });
     });
-  }, [rec, machinesById]);
+  }, [s.machines, s.reports, shiftKey, rec, machinesById]);
+  const unitIds = visibleReportTabs(availableIds, tabPreferences);
+  const addableIds = availableIds.filter((id) => !unitIds.includes(id));
+  const selectedTabToAdd = addableIds.includes(tabToAdd) ? tabToAdd : addableIds[0] ?? "";
   const selectedId = unitIds.includes(unitId) ? unitId : unitIds[0] ?? "";
   const unit: Unit | undefined = rec?.units[selectedId];
   const machine = machinesById.get(selectedId);
   const reportKey = `${date}|${shift}|${selectedId}`;
   const report: ReportLog | undefined = s.reports?.[reportKey];
 
-  /* ---- derived equipment log (from dispatch history) ---- */
+  const closeTabPicker = () => { setShowTabPicker(false); setTabToAdd(""); };
+  const addTab = (id: string) => {
+    if (!addableIds.includes(id)) return;
+    set((draft) => {
+      draft.reportTabs = { ...draft.reportTabs, [shiftKey]: changeReportTab(draft.reportTabs?.[shiftKey], id, true) };
+    });
+    setUnitId(id);
+    closeTabPicker();
+    say(`${id} report tab added.`);
+  };
+  const removeTab = (id: string) => {
+    if (id === selectedId) {
+      const index = unitIds.indexOf(id);
+      setUnitId(unitIds[index + 1] ?? unitIds[index - 1] ?? "");
+    }
+    set((draft) => {
+      draft.reportTabs = { ...draft.reportTabs, [shiftKey]: changeReportTab(draft.reportTabs?.[shiftKey], id, false) };
+    });
+    say(`${id} tab hidden. Report data has been kept; use Add tab to restore it.`);
+  };
+  const restoreDefaultTabs = () => {
+    set((draft) => {
+      const preferences = { ...draft.reportTabs };
+      delete preferences[shiftKey];
+      draft.reportTabs = preferences;
+    });
+    closeTabPicker();
+    say("Default machine tabs restored. HE018 is excluded.");
+  };
+
+  /* Blank equipment logs are available without creating Dispatch records. */
   const derived = useMemo(() => {
-    if (!rec || !unit || !machine) return null;
-    const [ws, we] = shiftWin(rec.date, rec.shift, s.dayStart);
+    if (!machine) return null;
+    const [ws, we] = shiftWin(date, shift, s.dayStart);
+    const events = unit?.ev ?? [];
     const slotTimes = Array.from({ length: SLOTS }, (_, i) => ws + i * SLOT);
 
     const active: (number | null)[] = [];
     let ptr = 0;
     for (const t of slotTimes) {
-      while (ptr + 1 < unit.ev.length && unit.ev[ptr + 1].t <= t) ptr++;
-      const e = unit.ev[ptr];
+      while (ptr + 1 < events.length && events[ptr + 1].t <= t) ptr++;
+      const e = events[ptr];
       active.push(e && e.t <= t && e.t < we && CODE[e.c] ? e.c : null);
     }
 
-    const occurred = [...new Set(unit.ev.map((e) => e.c))].filter((c) => CODE[c]);
+    const occurred = [...new Set(events.map((e) => e.c))].filter((c) => CODE[c]);
     const rows: ReportRow[] = GROUPS.flatMap((group) =>
       occurred
         .filter((code) => group.cats.includes(CODE[code].cat))
@@ -169,17 +214,19 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
         locationRows.push({ id: `src-${name}`, name, cells });
       }
     };
-    if (machine.type === "Excavator") {
-      addLocationRows(unit.source ?? []);
-      addLocationRows(unit.loc);
-    } else if (machine.type === "Haul truck") {
-      addLocationRows(unit.dump);
-    } else {
-      addLocationRows(unit.loc);
+    if (unit) {
+      if (machine.type === "Excavator") {
+        addLocationRows(unit.source ?? []);
+        addLocationRows(unit.loc);
+      } else if (machine.type === "Haul truck") {
+        addLocationRows(unit.dump);
+      } else {
+        addLocationRows(unit.loc);
+      }
     }
 
     return { ws, we, slotTimes, rows, locationRows };
-  }, [rec, unit, machine, s.dayStart]);
+  }, [date, shift, unit, machine, s.dayStart]);
 
   const normalizeCells = (cells: boolean[] | undefined) =>
     Array.from({ length: SLOTS }, (_, i) => Boolean(cells?.[i]));
@@ -297,6 +344,71 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
     say("Source row removed.");
   };
 
+  /* ---- drag to fill: press on a cell and sweep horizontally to paint a range ---- */
+  type DragState = { kind: "row" | "source"; id: string; start: number; value: boolean; base: boolean[] };
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [dragPreview, setDragPreview] = useState<{ id: string; cells: boolean[] } | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const previewRef = useRef<{ id: string; cells: boolean[] } | null>(null);
+  const rowsRef = useRef(rows);
+  const sourceRowsRef = useRef(sourceRows);
+  rowsRef.current = rows;
+  sourceRowsRef.current = sourceRows;
+
+  const paintedCells = (d: DragState, end: number) => {
+    const lo = Math.min(d.start, end);
+    const hi = Math.max(d.start, end);
+    return d.base.map((on, i) => (i >= lo && i <= hi ? d.value : on));
+  };
+
+  const beginDrag = (kind: "row" | "source", id: string, index: number, cells: boolean[]) => {
+    const next: DragState = { kind, id, start: index, value: !cells[index], base: [...cells] };
+    dragRef.current = next;
+    setDrag(next);
+    const preview = { id, cells: paintedCells(next, index) };
+    previewRef.current = preview;
+    setDragPreview(preview);
+  };
+
+  const extendDrag = (kind: "row" | "source", id: string, index: number) => {
+    const d = dragRef.current;
+    if (!d || d.kind !== kind || d.id !== id) return;
+    const preview = { id, cells: paintedCells(d, index) };
+    previewRef.current = preview;
+    setDragPreview(preview);
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    const finish = () => {
+      const d = dragRef.current;
+      const preview = previewRef.current;
+      const curRows = rowsRef.current;
+      const curSources = sourceRowsRef.current;
+      if (d && preview) {
+        if (d.kind === "row") {
+          saveLog(curRows.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)), curSources);
+        } else {
+          saveLog(curRows, curSources.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)));
+        }
+      }
+      dragRef.current = null;
+      previewRef.current = null;
+      setDrag(null);
+      setDragPreview(null);
+    };
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return () => {
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drag]);
+
+  const cellsFor = (id: string, cells: boolean[]) =>
+    dragPreview && dragPreview.id === id ? dragPreview.cells : cells;
+
   /* ---- header values ---- */
   const lastOp = unit?.op[unit.op.length - 1];
   const rosterOperator = lastOp?.operatorId
@@ -366,6 +478,7 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
               <Calendar className="size-3.5 text-mut" />
               <input
                 type="date"
+                aria-label="Report date"
                 value={date}
                 onChange={(e) => e.target.value && setDate(e.target.value)}
                 className="bg-transparent font-mono text-xs text-ink outline-none"
@@ -413,63 +526,104 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
         ))}
       </div>
 
-      {!rec ? (
-        <Empty
-          title={`No shift on ${longDate(date)}`}
-          hint={`The ${shift} shift of this date was never dispatched. Open Dispatch to run it, or pick another date.`}
-          action={
-            <Btn variant="hi" onClick={() => go("disp")}>
-              Open Dispatch
-            </Btn>
-          }
-        />
-      ) : tab === "summary" ? (
-        <div className="space-y-4">
-          <Panel title="Timeline" right={<Chip>{longDate(rec.date)}</Chip>}>
-            <Timeline rec={rec} now={now} />
-          </Panel>
-          <SummaryPanel rec={rec} now={now} />
-        </div>
-      ) : !unitIds.length || !derived || !machine ? (
-        <Empty
-          title="No machines on this shift"
-          hint="Add machines in Dispatch and record their status codes, then the equipment log fills in here."
-          action={
-            <Btn variant="hi" onClick={() => go("disp")}>
-              Open Dispatch
-            </Btn>
-          }
-        />
+      {tab === "summary" ? (
+        rec ? (
+          <div className="space-y-4">
+            <Panel title="Timeline" right={<Chip>{longDate(rec.date)}</Chip>}>
+              <Timeline rec={rec} now={now} />
+            </Panel>
+            <SummaryPanel rec={rec} now={now} />
+          </div>
+        ) : (
+          <Empty
+            title={`No dispatched ${shift} shift on ${longDate(date)}`}
+            hint="Equipment logs can still be completed in the Equipment log tab. Dispatch history is required for the shift summary."
+            action={<Btn variant="hi" onClick={() => go("disp")}>Open Dispatch</Btn>}
+          />
+        )
       ) : (
         <div className="space-y-4">
-          {/* ---- machine tabs ---- */}
-          <div
-            role="tablist"
-            aria-label={`Machines on the ${shift} shift`}
-            className="flex gap-1.5 overflow-x-auto pb-1"
-          >
-            {unitIds.map((id) => {
-              const m = machinesById.get(id);
-              const active = id === selectedId;
-              const color = TYPE_COLORS[m?.type ?? "Other"];
-              return (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setUnitId(id)}
-                  title={m ? `${m.make} ${m.model} · ${m.type}` : id}
-                  className={`shrink-0 rounded-t-lg border px-4 py-2 font-mono text-xs font-bold transition-colors ${
-                    active ? "border-line2 bg-card text-ink" : "border-line bg-tint text-mut hover:text-ink"
-                  }`}
-                  style={active ? { borderBottomColor: color, borderBottomWidth: 3 } : undefined}
-                >
-                  <span className="mr-2 inline-block size-2 rounded-full align-middle" style={{ background: color }} />
-                  {id}
-                </button>
-              );
-            })}
+          <div className="no-print flex flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <div
+                role="tablist"
+                aria-label={`Machine report tabs for the ${shift} shift`}
+                className="flex min-w-0 flex-1 flex-nowrap items-stretch gap-1.5 overflow-x-auto pb-1"
+              >
+                {unitIds.map((id) => {
+                  const m = machinesById.get(id)!;
+                  const active = id === selectedId;
+                  const color = TYPE_COLORS[m.type];
+                  return (
+                    <div key={id} role="presentation" className={`inline-flex shrink-0 items-stretch overflow-hidden rounded-t-lg border border-b-[3px] ${
+                      active ? "border-line2 bg-card text-ink" : "border-line bg-tint text-mut"
+                    }`} style={{ borderBottomColor: active ? color : "transparent" }}>
+                      <button
+                        id={`machine-report-tab-${id}`}
+                        type="button"
+                        role="tab"
+                        aria-label={id}
+                        aria-controls="machine-equipment-log"
+                        aria-selected={active}
+                        tabIndex={active ? 0 : -1}
+                        onClick={() => setUnitId(id)}
+                        onKeyDown={(e) => {
+                          const index = unitIds.indexOf(id);
+                          const next = e.key === "ArrowRight" ? (index + 1) % unitIds.length :
+                            e.key === "ArrowLeft" ? (index - 1 + unitIds.length) % unitIds.length :
+                            e.key === "Home" ? 0 : e.key === "End" ? unitIds.length - 1 : -1;
+                          if (next >= 0) {
+                            e.preventDefault();
+                            setUnitId(unitIds[next]);
+                            document.getElementById(`machine-report-tab-${unitIds[next]}`)?.focus();
+                          }
+                        }}
+                        title={`${m.make} ${m.model} · ${m.type}`}
+                        className="flex cursor-pointer items-center gap-2 py-2 pl-3 pr-1.5 font-mono text-xs font-bold transition-colors hover:text-ink"
+                      >
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: color }} aria-hidden />
+                        {id}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Remove ${id} report tab`}
+                        title="Hide tab (report data is kept)"
+                        onClick={() => removeTab(id)}
+                        className="grid w-6 shrink-0 cursor-pointer place-items-center text-mut transition-colors hover:bg-dn/10 hover:text-dn"
+                      >
+                        <X aria-hidden className="size-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+              <Btn
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setShowTabPicker(true)}
+                className="shrink-0 px-3 py-2 text-xs"
+              >
+                <Plus aria-hidden className="size-3.5" /> Add tab
+              </Btn>
+            </div>
+            <p className="text-xs text-mut">
+              All fleet machines except HE018 are shown by default. Add or hide tabs for this {shift} shift; report data is kept.
+            </p>
           </div>
+
+          {!derived || !machine ? (
+            <Empty
+              title="No machine tabs shown"
+              hint="Use Add tab to select a machine or restore the default tabs. Hiding a tab does not delete its report."
+              action={<Btn variant="hi" onClick={() => setShowTabPicker(true)}><Plus aria-hidden className="size-4" /> Add tab</Btn>}
+            />
+          ) : (
+          <div id="machine-equipment-log" role="tabpanel" aria-labelledby={`machine-report-tab-${selectedId}`} className="min-w-0 space-y-4">
+          {!unit && (
+            <p role="status" className="rounded-lg border border-line bg-tint/50 px-4 py-3 text-xs text-mut">
+              {machine.id} has not been added to Dispatch for this {shift} shift. You can complete its equipment log here without adding it to Dispatch.
+            </p>
+          )}
 
           {/* ---- report header ---- */}
           <Panel
@@ -562,40 +716,47 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
               role="region"
               aria-label="Equipment log time grid"
               tabIndex={0}
-              className="overflow-x-auto focus-visible:outline-offset-[-2px]"
+              className="select-none overflow-x-auto focus-visible:outline-offset-[-2px]"
+              style={{ touchAction: "pan-y" }}
             >
-              <table className="tbl min-w-max">
+              <table className="tbl w-full table-fixed" style={{ minWidth: 900 }}>
+                <colgroup>
+                  <col style={{ width: 206 }} />
+                  <col style={{ width: 246 }} />
+                  {derived.slotTimes.map((t) => (
+                    <col key={t} />
+                  ))}
+                  <col style={{ width: 52 }} />
+                  <col style={{ width: 30 }} />
+                </colgroup>
                 <caption className="sr-only">
-                  15 minute activity log for {machine.id} on {longDate(rec.date)} {shift} shift
+                  15 minute activity log for {machine.id} on {longDate(date)} {shift} shift
                 </caption>
                 <thead>
                   <tr>
-                    <th
-                      scope="col"
-                      className="sticky left-0 z-20 border-r border-line2 bg-card"
-                      style={{ width: 190, minWidth: 190 }}
-                    >
+                    <th scope="col" className="border-r border-line2 bg-card px-2 align-bottom">
                       Time CAT
                     </th>
-                    <th
-                      scope="col"
-                      className="sticky left-[190px] z-20 border-r border-line2 bg-card"
-                      style={{ width: 210, minWidth: 210 }}
-                    >
+                    <th scope="col" className="border-r border-line2 bg-card px-2 align-bottom">
                       Activity
                     </th>
                     {derived.slotTimes.map((t) => (
                       <th
                         key={t}
                         scope="col"
-                        className="px-0 py-2 text-center"
-                        style={{ minWidth: 26 }}
+                        className="relative h-12 px-0 py-0 text-center align-bottom"
+                        title={clock(t)}
                       >
-                        <span className="text-[0.5rem] tracking-normal">{clock(t)}</span>
+                        <span
+                          className="absolute bottom-1 left-1/2 block origin-bottom-left whitespace-nowrap font-mono text-[0.5rem] tracking-normal text-mut"
+                          style={{ transform: "translateX(-0.3rem) rotate(-90deg)", transformOrigin: "left bottom" }}
+                        >
+                          {clock(t)}
+                        </span>
                       </th>
                     ))}
-                    <th scope="col" className="text-right">Total hrs</th>
-                    <th scope="col" className="w-10" aria-label="Row actions" />
+                    <th scope="col" className="px-1 text-right align-bottom">Hrs</th>
+                    <th scope="col" aria-label="Row actions" />
                   </tr>
                 </thead>
                 <tbody>
@@ -605,46 +766,64 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
                     const hours = row.cells.filter(Boolean).length * 0.25;
                     return (
                       <tr key={row.id}>
-                        <td className="sticky left-0 z-10 border-r border-line2 bg-card">
-                          <SelectInput
+                        <td className="border-r border-line2 bg-card px-1">
+                          <select
                             aria-label={`Time CAT for row ${row.id}`}
                             value={group.key}
+                            title={group.label}
                             onChange={(e) => updateRow(row.id, { group: e.target.value })}
-                            className="w-full min-w-0 border-0 bg-transparent px-1 py-1 font-sans text-[0.68rem] font-semibold normal-case tracking-normal text-ink"
+                            className="w-full min-w-0 cursor-pointer rounded border border-transparent bg-transparent py-1 pl-1 pr-0.5 font-sans text-[0.68rem] font-semibold leading-tight text-ink outline-none transition-colors hover:border-line focus-visible:border-hi"
                           >
                             {GROUPS.map((g) => (
-                              <option key={g.key} value={g.key}>
+                              <option key={g.key} value={g.key} title={g.label}>
                                 {g.label}
                               </option>
                             ))}
-                          </SelectInput>
+                          </select>
                         </td>
-                        <td className="sticky left-[190px] z-10 border-r border-line2 bg-card">
-                          <SelectInput
+                        <td className="border-r border-line2 bg-card px-1">
+                          <select
                             aria-label={`Activity for row ${row.id}`}
                             value={row.code ?? ""}
+                            title={row.code != null && CODE[row.code] ? `${group.short} ${CODE[row.code].d}` : "No activity"}
                             onChange={(e) =>
                               updateRow(row.id, { code: e.target.value ? Number(e.target.value) : null })
                             }
-                            className="w-full min-w-0 border-0 bg-transparent px-1 py-1 font-mono text-[0.62rem] uppercase text-mut"
+                            className="w-full min-w-0 cursor-pointer rounded border border-transparent bg-transparent py-1 pl-1 pr-0.5 font-mono text-[0.62rem] uppercase leading-tight text-mut outline-none transition-colors hover:border-line focus-visible:border-hi"
                           >
                             <option value="">No activity</option>
                             {options.map((c) => (
-                              <option key={c.code} value={c.code}>
+                              <option key={c.code} value={c.code} title={`${group.short} ${c.d}`}>
                                 {group.short} {c.d}
                               </option>
                             ))}
-                          </SelectInput>
+                          </select>
                         </td>
-                        {row.cells.map((on, i) => (
-                          <td key={i} className="border-l border-line/40 px-0 py-0 text-center">
+                        {cellsFor(row.id, row.cells).map((on, i) => (
+                          <td
+                            key={i}
+                            className="cursor-crosshair border-l border-line/40 text-center"
+                            style={{ padding: 0 }}
+                            onPointerDown={(e) => {
+                              if (e.button !== 0) return;
+                              e.preventDefault();
+                              try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* noop */ }
+                              beginDrag("row", row.id, i, row.cells);
+                            }}
+                            onPointerEnter={() => extendDrag("row", row.id, i)}
+                          >
                             <button
                               type="button"
                               aria-label={`${on ? "Clear" : "Mark"} ${clock(derived.slotTimes[i])} for ${row.code != null ? `${group.short} ${CODE[row.code].d}` : "row"}`}
                               aria-pressed={on}
-                              onClick={() => toggleCell(row.id, i)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  toggleCell(row.id, i);
+                                }
+                              }}
                               title={`${clock(derived.slotTimes[i])} · ${row.code != null ? `${group.short} ${CODE[row.code].d}` : "no activity"}`}
-                              className="flex h-6 w-full items-center justify-center font-mono text-[0.5rem] font-bold leading-none transition-colors"
+                              className="pointer-events-none flex h-7 w-full items-center justify-center overflow-hidden font-mono text-[0.5rem] font-bold leading-none transition-colors"
                               style={on ? { background: group.color, color: "#10151c" } : undefined}
                             >
                               {on ? group.short : ""}
@@ -685,10 +864,10 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
                       </tr>
                       {sourceRows.map((row) => (
                         <tr key={row.id}>
-                          <td className="sticky left-0 z-10 border-r border-line2 bg-card">
+                          <td className="border-r border-line2 bg-card px-2">
                             <span className="block truncate font-mono text-[0.62rem] uppercase text-mut">Source</span>
                           </td>
-                          <td className="sticky left-[190px] z-10 border-r border-line2 bg-card">
+                          <td className="border-r border-line2 bg-card px-1">
                             <TextInput
                               aria-label={`Source name for row ${row.id}`}
                               value={row.name}
@@ -696,15 +875,31 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
                               className="w-full min-w-0 border-0 bg-transparent px-1 py-1 font-sans text-[0.68rem] font-semibold normal-case tracking-normal text-ink"
                             />
                           </td>
-                          {row.cells.map((on, i) => (
-                            <td key={i} className="border-l border-line/40 px-0 py-0 text-center">
+                          {cellsFor(row.id, row.cells).map((on, i) => (
+                            <td
+                              key={i}
+                              className="cursor-crosshair border-l border-line/40 text-center"
+                              style={{ padding: 0 }}
+                              onPointerDown={(e) => {
+                                if (e.button !== 0) return;
+                                e.preventDefault();
+                                try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* noop */ }
+                                beginDrag("source", row.id, i, row.cells);
+                              }}
+                              onPointerEnter={() => extendDrag("source", row.id, i)}
+                            >
                               <button
                                 type="button"
                                 aria-label={`${on ? "Clear" : "Mark"} ${clock(derived.slotTimes[i])} for source ${row.name}`}
                                 aria-pressed={on}
-                                onClick={() => toggleSourceCell(row.id, i)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    toggleSourceCell(row.id, i);
+                                  }
+                                }}
                                 title={`${clock(derived.slotTimes[i])} · ${row.name}`}
-                                className="flex h-6 w-full items-center justify-center font-mono text-[0.5rem] font-bold leading-none text-mut"
+                                className="pointer-events-none flex h-7 w-full items-center justify-center font-mono text-[0.5rem] font-bold leading-none text-mut"
                               >
                                 {on ? "X" : ""}
                               </button>
@@ -740,7 +935,7 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
                 <Plus className="size-3.5" /> Add source row
               </Btn>
               <span className="ml-auto font-mono text-[0.62rem] text-mut">
-                Click a cell to mark or clear a 15-minute slot.
+                Click a cell to toggle it, or press and drag across cells to fill a range.
               </span>
             </div>
 
@@ -768,12 +963,50 @@ export default function Reports({ go }: { go: (route: Route) => void }) {
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3 font-mono text-[0.62rem] text-mut">
               <span className="inline-flex items-center gap-1.5">
-                <Radio className="size-3.5 text-mut" /> Machine {machine.id} · {longDate(rec.date)} · {shift === "day" ? "Day" : "Night"} shift
+                <Radio className="size-3.5 text-mut" /> Machine {machine.id} · {longDate(date)} · {shift === "day" ? "Day" : "Night"} shift
               </span>
               <span className="ml-auto">Each cell = 15 minutes · total {fmt(rows.reduce((a, r) => a + r.cells.filter(Boolean).length * 0.25, 0), 2)} hrs logged</span>
             </div>
           </Panel>
+          </div>
+          )}
         </div>
+      )}
+
+      {showTabPicker && (
+        <Modal open onClose={closeTabPicker} title="Add machine tab">
+          <div className="space-y-4 p-4">
+            <p className="text-sm text-mut">
+              Show a machine on the {shift} shift report for {longDate(date)}. HE018 is optional. Adding a tab does not add the machine to Dispatch.
+            </p>
+            {addableIds.length ? (
+              <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); addTab(selectedTabToAdd); }}>
+                <label htmlFor="report-machine-to-add" className="block text-xs font-semibold uppercase tracking-wide text-mut">Machine</label>
+                <SelectInput
+                  id="report-machine-to-add"
+                  autoFocus
+                  value={selectedTabToAdd}
+                  onChange={(e) => setTabToAdd(e.target.value)}
+                >
+                  {addableIds.map((id) => {
+                    const m = machinesById.get(id)!;
+                    return <option key={id} value={id}>{id} · {m.make} {m.model}</option>;
+                  })}
+                </SelectInput>
+                <div className="flex justify-end gap-2">
+                  <Btn type="button" variant="ghost" onClick={closeTabPicker}>Cancel</Btn>
+                  <Btn type="submit" variant="hi" disabled={!selectedTabToAdd}><Plus aria-hidden className="size-3.5" /> Add tab</Btn>
+                </div>
+              </form>
+            ) : (
+              <p className="text-sm text-mut">All available machines already have tabs.</p>
+            )}
+            <div className="border-t border-line pt-3">
+              <Btn type="button" onClick={restoreDefaultTabs}><RotateCcw aria-hidden className="size-3.5" /> Restore default tabs</Btn>
+              <p className="mt-2 text-xs text-mut">Shows all fleet machines except HE018. Existing log entries and readings stay unchanged.</p>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

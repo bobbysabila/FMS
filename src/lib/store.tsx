@@ -112,6 +112,8 @@ export type State = FleetRegistry & {
   shifts: Record<string, ShiftRec>;
   act: Act;
   reports?: Record<string, ReportLog>;
+  /** Tab visibility is independent of machine records, dispatch and report contents. */
+  reportTabs?: Record<string, import("./report-tabs").ReportTabPreferences>;
   theme: "dark" | "light";
   date: string;
   adate: string;

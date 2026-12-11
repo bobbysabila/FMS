@@ -14,11 +14,15 @@ Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. B
 - **Actuals** — compare planned fuel against actual day/night consumption, enter dipsheet values, and analyze variance, cumulative fuel, and fuel by machine type.
 - **Shifts** — every dispatch is saved automatically with availability, utilisation, production, and estimated fuel; reopen any shift in Dispatch.
 - **Operators** — add operators by first name, last name, ID number, and crew, then tick the machine models they can operate. To remove someone, use the trash icon next to their name and confirm. Removed operators are no longer offered for new Dispatch assignments; existing shift records are unchanged.
-- **Reports** — an equipment log per shift built from dispatch history: operator, crew, machine, SMU start/end readings, a 15-minute time grid of TUM activities with per-row hours, a material/source block, and a time-category summary (ready, delays, standby, planned loss, breakdown loss). Includes a shift-summary tab and a print view.
+- **Reports** — editable equipment logs for each date, shift, and machine. All active fleet machines have tabs by default except **HE018**, even when they have not been dispatched. Use **Add tab** to show a hidden machine (or opt in to HE018), the **×** beside a tab to hide it without deleting its report, and **Restore default tabs** to reset the selection. Day and Night tab preferences are saved separately. Logs include operator details, SMU readings, a 15-minute TUM grid with drag-to-fill, source rows, category totals, a shift-summary tab, and printing.
 - **Codes** — the full TUM status code book (OK Tedi Operations Metrics Book) with search and filters by category and machine type.
 - **Burn rates** — add or remove machines and edit burn rates, status, and planning priority. Each new make/model gets an **Operates** column automatically; matching machines share one column. When the last active unit for a model is removed, its column hides and any qualifications stay saved for that model. Removed machines remain visible in recorded shifts.
 - **Exports** — styled Excel workbooks and print-ready PDF shift summaries, plus CSV/Excel exports for plans, actuals, and burn rates.
 - **Theming** — dark and light dispatch-console themes with a graphite / bone / ignition-orange palette.
+
+## Updating GitHub Pages
+
+After editing the source, run `npm install` and `node scripts/build-pages.mjs`, then commit the regenerated root `index.html` and `.nojekyll` along with the source changes. Keep Pages set to **Deploy from a branch → main → / (root)**. The browser-hosted version saves data on that browser/device; hiding a report tab does not delete its log.
 
 ## Selected UI options
 
