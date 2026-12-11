@@ -1,7 +1,7 @@
 "use client";
 
 import { alerts, planCalc, shiftModel, useStore, useTick, lastEv } from "../lib/store";
-import { dl, fmt, pct1, dur, addDays, CODE } from "../data/ffp";
+import { dl, fmt, pct1, dur, addDays, CODE, CATS, type CatKey } from "../data/ffp";
 import {
   Btn,
   Chip,
@@ -41,31 +41,45 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
     .sort((a, b) => b.start - a.start)
     .slice(0, 5);
 
+  // Bucket machines by their current TUM status so tooltips can list them.
+  const bucketOf = (cat?: CatKey) =>
+    cat === "OT" ? 0 : cat === "OD" || cat === "DS" ? 1 : cat === "SB" ? 2 : 3;
+  const liveMachines: string[][] = [[], [], [], []];
+  if (lm && live) {
+    lm.units.forEach((u) => {
+      const last = lastEv(live.units[u.id]);
+      const cat = last ? CODE[last.c]?.cat : undefined;
+      liveMachines[bucketOf(cat)].push(u.id);
+    });
+  }
   const liveShiftData = lm
     ? [
-        { name: "Ready", value: lm.K.ot },
-        { name: "Delay", value: lm.K.od },
-        { name: "Standby", value: lm.K.os },
-        { name: "Down", value: lm.K.dn },
+        { name: "Ready", value: lm.K.ot, machines: liveMachines[0] },
+        { name: "Delay", value: lm.K.od, machines: liveMachines[1] },
+        { name: "Standby", value: lm.K.os, machines: liveMachines[2] },
+        { name: "Down", value: lm.K.dn, machines: liveMachines[3] },
       ]
     : [
-        { name: "Ready", value: 0 },
-        { name: "Delay", value: 0 },
-        { name: "Standby", value: 1 },
-        { name: "Down", value: 0 },
+        { name: "Ready", value: 0, machines: [] },
+        { name: "Delay", value: 0, machines: [] },
+        { name: "Standby", value: 1, machines: [] },
+        { name: "Down", value: 0, machines: [] },
       ];
-  const liveShiftColors = ["#92d050", "#ffc000", "#8db4e2", "#fb7185"];
+  // Same palette as the TUM code book / status colours used across the app.
+  const liveShiftColors = [CATS.OT.c, CATS.OD.c, CATS.SB.c, "var(--dn)"];
 
   const fleetStatusData = [
-    { name: "Up", value: up },
-    { name: "Standby", value: sb },
-    { name: "Down", value: dn },
+    { name: "Up", value: up, machines: s.machines.filter((m) => m.status === "up").map((m) => m.id) },
+    { name: "Standby", value: sb, machines: s.machines.filter((m) => m.status === "standby").map((m) => m.id) },
+    { name: "Down", value: dn, machines: s.machines.filter((m) => m.status === "down").map((m) => m.id) },
   ];
-  const fleetStatusColors = ["#10b981", "#2563eb", "#fb7185"];
+  const fleetStatusColors = ["var(--up)", "var(--sb)", "var(--dn)"];
 
+  // Week runs Monday → Sunday.
+  const monday = addDays(s.date, -((new Date(s.date + "T00:00:00").getDay() + 6) % 7));
   const weekData = [];
-  for (let i = 6; i >= 0; i--) {
-    const d = addDays(s.date, -i);
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(monday, i);
     const p = planCalc(s, d);
     const a = s.act[d];
     weekData.push({
@@ -84,6 +98,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
           id: u.id,
           code: code ? code.code : "---",
           desc: code ? code.d : "NO CODE",
+          color: code ? CATS[code.cat].c : "var(--mut)",
           time: dur(now - (last?.t || now)),
         };
       })
@@ -116,7 +131,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         <Kpi
           label="Actual fuel today"
           value={fmt(actual) + " L"}
-          sub="Estimate from Actuals"
+          sub="Estimate from Fuel usage"
           accent="var(--orange)"
         />
         <Kpi
@@ -148,6 +163,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                   colors={liveShiftColors}
                   centerText={lm ? String(lm.units.length) : "0"}
                   centerSubtext="on shift"
+                  valueFormatter={(v) => fmt(v / 3600000, 1) + " h"}
                 />
                 <div className="ml-6 space-y-2">
                   {liveShiftData.map((d, i) => (
@@ -169,7 +185,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                       <div key={u.id} className="flex items-center justify-between p-2 rounded-lg bg-tint/50">
                         <div className="flex items-center gap-3">
                           <span className="font-mono text-xs font-bold">{u.id}</span>
-                          <span className="size-2 rounded-full bg-dl" />
+                          <span className="size-2 shrink-0 rounded-full" style={{ background: u.color }} />
                           <span className="font-sans text-[0.7rem] font-bold text-ink/80 truncate max-w-[140px]">
                             {u.code} {u.desc}
                           </span>
@@ -203,6 +219,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                 colors={fleetStatusColors}
                 centerText={String(up)}
                 centerSubtext="available"
+                valueFormatter={(v) => `${v} machine${v === 1 ? "" : "s"}`}
               />
               <div className="ml-6 space-y-2 self-center">
                 {fleetStatusData.map((d, i) => (
@@ -342,7 +359,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
               {[
                 { r: "plan", label: "Plan", sub: "Fuel ceiling", icon: CalendarClock },
                 { r: "disp", label: "Dispatch", sub: "Run a shift", icon: Radio },
-                { r: "act", label: "Actuals", sub: "Hours and fuel", icon: BarChart3 },
+                { r: "act", label: "Fuel usage", sub: "Estimate", icon: BarChart3 },
                 { r: "hist", label: "Shifts", sub: "Saved reports", icon: Clock },
                 { r: "codes", label: "Codes", sub: "TUM statuses", icon: ListChecks },
                 { r: "rates", label: "Burn rates", sub: "Fleet status", icon: Gauge },

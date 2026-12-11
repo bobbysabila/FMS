@@ -60,9 +60,21 @@ type ShiftMeterRow = {
   diffFuel: number;
 };
 
-export default function Actuals() {
+export default function Actuals({
+  embedded = false,
+  date: dateProp,
+  onDateChange,
+}: {
+  embedded?: boolean;
+  date?: string;
+  onDateChange?: (date: string) => void;
+} = {}) {
   const { s, set, say } = useStore();
-  const date = s.adate;
+  const date = dateProp ?? s.adate;
+  const changeDate = (next: string) => {
+    if (onDateChange) onDateChange(next);
+    else set((st) => (st.adate = next));
+  };
   const plan = planCalc(s, date);
   const act = s.act[date];
 
@@ -246,8 +258,9 @@ export default function Actuals() {
     let cumulativePlan = 0;
     let cumulativeActual = 0;
 
-    for (let i = 6; i >= 0; i--) {
-      const d = addDays(date, -i);
+    const monday = addDays(date, -((new Date(date + "T00:00:00").getDay() + 6) % 7));
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
       const p = planCalc(s, d);
       const a = s.act[d];
       const dayVal = d === date ? actDayL : a ? Math.round(a.day) : 0;
@@ -634,29 +647,13 @@ export default function Actuals() {
 
   return (
     <div className="space-y-6">
-      <PageHead
-        kicker="(Actual fuel consumption & hour meter readings)"
-        title="Actuals"
-        right={
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-mut">
+            Estimated fuel from SMU hour meter readings for {dl(date, { weekday: "long", day: "numeric", month: "long" })}.
+            Readings entered in Equipment logs appear here automatically.
+          </p>
           <div className="flex flex-wrap gap-2">
-            <Btn variant="ghost" onClick={() => set((st) => (st.adate = addDays(st.adate, -1)))}>
-              <ChevronLeft className="size-4" />
-            </Btn>
-            <div className="flex items-center bg-card border border-line rounded-lg px-3 py-1">
-              <Calendar className="size-4 text-mut mr-2" />
-              <input
-                type="date"
-                value={date}
-                onChange={(e) => e.target.value && set((st) => (st.adate = e.target.value))}
-                className="bg-transparent text-sm font-sans outline-none"
-              />
-            </div>
-            <Btn variant="ghost" onClick={() => set((st) => (st.adate = addDays(st.adate, 1)))}>
-              <ChevronRight className="size-4" />
-            </Btn>
-            <Btn variant="default" onClick={() => set((st) => (st.adate = todayStr()))}>
-              Today
-            </Btn>
             <Btn variant="primary" onClick={exportXls}>
               <Download className="size-4" /> Download Excel
             </Btn>
@@ -664,8 +661,41 @@ export default function Actuals() {
               <Printer className="size-4" /> Download PDF
             </Btn>
           </div>
-        }
-      />
+        </div>
+      ) : (
+        <PageHead
+          kicker="(Fuel usage estimate & hour meter readings)"
+          title="Fuel usage (estimate)"
+          right={
+            <div className="flex flex-wrap gap-2">
+              <Btn variant="ghost" onClick={() => changeDate(addDays(date, -1))}>
+                <ChevronLeft className="size-4" />
+              </Btn>
+              <div className="flex items-center bg-card border border-line rounded-lg px-3 py-1">
+                <Calendar className="size-4 text-mut mr-2" />
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => e.target.value && changeDate(e.target.value)}
+                  className="bg-transparent text-sm font-sans outline-none"
+                />
+              </div>
+              <Btn variant="ghost" onClick={() => changeDate(addDays(date, 1))}>
+                <ChevronRight className="size-4" />
+              </Btn>
+              <Btn variant="default" onClick={() => changeDate(todayStr())}>
+                Today
+              </Btn>
+              <Btn variant="primary" onClick={exportXls}>
+                <Download className="size-4" /> Download Excel
+              </Btn>
+              <Btn variant="hi" onClick={printReport}>
+                <Printer className="size-4" /> Download PDF
+              </Btn>
+            </div>
+          }
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <Kpi

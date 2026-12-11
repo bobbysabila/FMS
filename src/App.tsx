@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { StoreProvider, useStore, nowShift } from "./lib/store";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  BarChart3,
   BookOpen,
   ClipboardList,
   Gauge,
@@ -23,7 +22,6 @@ import { Chip, type Route } from "./components/ui";
 import Dashboard from "./views/Dashboard";
 import Plan from "./views/Plan";
 import Dispatch from "./views/Dispatch";
-import Actuals from "./views/Actuals";
 import Shifts from "./views/Shifts";
 import Reports from "./views/Reports";
 import Codes from "./views/Codes";
@@ -36,7 +34,6 @@ const NAV: { id: Route; label: string; icon: typeof Gauge }[] = [
   { id: "dash", label: "Dashboard", icon: LayoutDashboard },
   { id: "plan", label: "Plan", icon: ClipboardList },
   { id: "disp", label: "Dispatch", icon: Radio },
-  { id: "act", label: "Actuals", icon: BarChart3 },
   { id: "hist", label: "Shifts", icon: ListChecks },
   { id: "reports", label: "Reports", icon: FileText },
   { id: "codes", label: "Codes", icon: BookOpen },
@@ -145,7 +142,7 @@ function Shell() {
     dash: <Dashboard go={go} />,
     plan: <Plan go={go} />,
     disp: <Dispatch go={go} />,
-    act: <Actuals />,
+    act: <Reports go={go} initialTab="fuel" />,
     hist: <Shifts go={go} />,
     reports: <Reports go={go} />,
     codes: <Codes />,

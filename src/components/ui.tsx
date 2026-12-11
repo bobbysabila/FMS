@@ -18,7 +18,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
 } from "recharts";
 import { CATS, ICON_PATHS, TL, type CatKey, type MType } from "../data/ffp";
 import type { MStatus } from "../lib/store";
@@ -398,16 +397,47 @@ export function Segmented<T extends string>({
   );
 }
 
+export type DonutDatum = { name: string; value: number; machines?: string[] };
+
+function DonutTip({
+  active,
+  payload,
+  valueFormatter,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: DonutDatum }>;
+  valueFormatter?: (value: number) => string;
+}) {
+  if (!active || !payload?.length) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  const machines = item.machines ?? [];
+  return (
+    <div className="rounded-lg border border-line bg-card px-3 py-2 shadow-[var(--shadow)]">
+      <p className="font-sans text-xs font-bold text-ink">
+        {item.name} · {valueFormatter ? valueFormatter(item.value) : item.value}
+      </p>
+      <p className="mt-1 max-w-[240px] font-mono text-[0.62rem] leading-relaxed text-mut">
+        {machines.length
+          ? machines.slice(0, 12).join(", ") + (machines.length > 12 ? ` +${machines.length - 12} more` : "")
+          : "No machines"}
+      </p>
+    </div>
+  );
+}
+
 export function Donut({
   data,
   colors,
   centerText,
   centerSubtext,
+  valueFormatter,
 }: {
-  data: { name: string; value: number }[];
+  data: DonutDatum[];
   colors: string[];
   centerText?: string;
   centerSubtext?: string;
+  valueFormatter?: (value: number) => string;
 }) {
   return (
     <div className="relative h-[180px] w-full">
@@ -421,14 +451,13 @@ export function Donut({
             outerRadius={80}
             paddingAngle={5}
             dataKey="value"
+            isAnimationActive={false}
           >
             {data.map((_, index) => (
               <Cell key={`cell-${index}`} fill={colors[index % colors.length]} stroke="none" />
             ))}
           </Pie>
-          <Tooltip
-            contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
-          />
+          <Tooltip content={<DonutTip valueFormatter={valueFormatter} />} />
         </PieChart>
       </ResponsiveContainer>
       {(centerText || centerSubtext) && (
@@ -454,8 +483,16 @@ export function SimpleBarChart({
 }) {
   return (
     <div style={{ width: "100%", height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+      <div className="mb-2 flex flex-wrap items-center gap-4">
+        {bars.map((b) => (
+          <span key={b.key} className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-mut">
+            <i className="size-2.5 rounded-full" style={{ background: b.color }} aria-hidden />
+            {b.name}
+          </span>
+        ))}
+      </div>
+      <ResponsiveContainer width="100%" height={height - 30}>
+        <BarChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
           <XAxis
             dataKey={xAxisKey}
@@ -479,12 +516,6 @@ export function SimpleBarChart({
               color: "var(--ink)",
             }}
           />
-          <Legend
-            verticalAlign="top"
-            align="left"
-            iconType="circle"
-            wrapperStyle={{ paddingBottom: "20px", fontSize: "12px" }}
-          />
           {bars.map((b) => (
             <ReBar
               key={b.key}
@@ -493,6 +524,7 @@ export function SimpleBarChart({
               name={b.name}
               radius={[4, 4, 0, 0]}
               barSize={24}
+              isAnimationActive={false}
             />
           ))}
         </BarChart>
