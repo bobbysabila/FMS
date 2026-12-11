@@ -9,11 +9,15 @@ import {
   ClipboardList,
   Gauge,
   LayoutDashboard,
+  FileText,
   ListChecks,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   RotateCcw,
   Sun,
+  Users,
 } from "lucide-react";
 import { Chip, type Route } from "./components/ui";
 import Dashboard from "./views/Dashboard";
@@ -21,9 +25,12 @@ import Plan from "./views/Plan";
 import Dispatch from "./views/Dispatch";
 import Actuals from "./views/Actuals";
 import Shifts from "./views/Shifts";
+import Reports from "./views/Reports";
 import Codes from "./views/Codes";
+import Operators from "./views/Operators";
 import Rates from "./views/Rates";
 import { useClock } from "./lib/hooks";
+import { OperatorQualificationsProvider } from "./lib/operator-qualifications";
 
 const NAV: { id: Route; label: string; icon: typeof Gauge }[] = [
   { id: "dash", label: "Dashboard", icon: LayoutDashboard },
@@ -31,14 +38,16 @@ const NAV: { id: Route; label: string; icon: typeof Gauge }[] = [
   { id: "disp", label: "Dispatch", icon: Radio },
   { id: "act", label: "Actuals", icon: BarChart3 },
   { id: "hist", label: "Shifts", icon: ListChecks },
+  { id: "reports", label: "Reports", icon: FileText },
   { id: "codes", label: "Codes", icon: BookOpen },
+  { id: "operators", label: "Operators", icon: Users },
   { id: "rates", label: "Burn rates", icon: Gauge },
 ];
 
-function Logo() {
+function Logo({ collapsed = false }: { collapsed?: boolean }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-orange">
+    <div className={`flex items-center gap-2.5 ${collapsed ? "justify-center" : ""}`}>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-orange">
         <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
           <path
             d="M12 3c4 5.2 6.5 8.7 6.5 12a6.5 6.5 0 0 1-13 0C5.5 11.7 8 8.2 12 3z"
@@ -46,14 +55,16 @@ function Logo() {
           />
         </svg>
       </span>
-      <span className="leading-none">
-        <b className="block font-display text-sm font-extrabold uppercase tracking-tight text-ink [font-stretch:120%]">
-          Fleet Management
-        </b>
-        <span className="block font-mono text-[0.58rem] uppercase tracking-[0.24em] text-mut">
-          System
+      {!collapsed && (
+        <span className="leading-none">
+          <b className="block font-display text-sm font-extrabold uppercase tracking-tight text-ink [font-stretch:120%]">
+            Fleet Management
+          </b>
+          <span className="block font-mono text-[0.58rem] uppercase tracking-[0.24em] text-mut">
+            System
+          </span>
         </span>
-      </span>
+      )}
     </div>
   );
 }
@@ -61,7 +72,22 @@ function Logo() {
 function Shell() {
   const { s, set, reset } = useStore();
   const [route, setRoute] = useState<Route>("dash");
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("fms_sidebar_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const time = useClock();
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("fms_sidebar_collapsed", collapsed ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [collapsed]);
   const live = Object.values(s.shifts).find((r) => r.state === "live");
 
   const go = (r: Route) => {
@@ -74,12 +100,16 @@ function Shell() {
   const navBtn = (n: (typeof NAV)[number], mobile = false) => {
     const on = route === n.id;
     const Icon = n.icon;
+    const iconOnly = !mobile && collapsed;
     return (
       <button
         key={n.id}
+        aria-current={on ? "page" : undefined}
+        aria-label={n.label}
+        title={iconOnly ? n.label : undefined}
         onClick={() => go(n.id)}
         className={`flex items-center gap-3 whitespace-nowrap px-4 py-3 font-sans text-sm font-bold tracking-tight transition-all duration-200 ${
-          mobile ? "rounded-lg border border-line" : "mx-3 rounded-xl"
+          mobile ? "rounded-lg border border-line" : iconOnly ? "mx-3 justify-center rounded-xl px-0" : "mx-3 rounded-xl"
         } ${
           on
             ? mobile
@@ -90,8 +120,8 @@ function Shell() {
               : "text-mut hover:bg-tint hover:text-ink"
         }`}
       >
-        <Icon className={`size-4.5 ${on ? (mobile ? "text-white" : "text-orange") : "text-mut/60"}`} />
-        {n.label}
+        <Icon className={`size-4.5 shrink-0 ${on ? (mobile ? "text-white" : "text-orange") : "text-mut/60"}`} />
+        {iconOnly ? <span className="sr-only">{n.label}</span> : n.label}
       </button>
     );
   };
@@ -102,49 +132,70 @@ function Shell() {
     disp: <Dispatch go={go} />,
     act: <Actuals />,
     hist: <Shifts go={go} />,
+    reports: <Reports go={go} />,
     codes: <Codes />,
-    rates: <Rates />,
+    operators: <Operators />,
+    rates: <Rates go={go} />,
   };
 
   return (
     <div className="min-h-screen bg-bg text-ink">
       {/* ---- desktop rail ---- */}
-      <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-56 flex-col border-r border-line bg-card lg:flex">
-        <div className="border-b border-line px-4 py-4">
-          <Logo />
+      <aside
+        className={`no-print fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-card transition-[width] duration-200 lg:flex ${
+          collapsed ? "w-16" : "w-56"
+        }`}
+      >
+        <div className={`flex items-center border-b border-line py-4 ${collapsed ? "justify-center px-2" : "justify-between px-4"}`}>
+          <Logo collapsed={collapsed} />
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className={`shrink-0 border border-line2 p-1.5 text-mut transition-colors hover:border-hi hover:text-hi ${collapsed ? "mt-2" : ""}`}
+          >
+            {collapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          </button>
         </div>
-        <nav className="flex-1 overflow-y-auto py-3">
+        <nav aria-label="Fleet sections" className="flex-1 overflow-y-auto py-3">
           {NAV.map((n) => navBtn(n))}
         </nav>
-        <div className="border-t border-line p-3">
-          <div className="mb-3 flex items-center justify-between font-mono text-[0.6rem] uppercase tracking-wider text-mut">
-            <span>{time}</span>
-            <span className="flex items-center gap-1.5">
-              <i className={`size-1.5 rounded-full ${live ? "bg-dl blip" : "bg-line2"}`} />
-              {live ? "shift live" : "idle"}
-            </span>
-          </div>
-          <div className="flex gap-2">
+        <div className={`border-t border-line p-3 ${collapsed ? "flex flex-col items-center" : ""}`}>
+          {!collapsed && (
+            <div className="mb-3 flex items-center justify-between font-mono text-[0.6rem] uppercase tracking-wider text-mut">
+              <span>{time}</span>
+              <span className="flex items-center gap-1.5">
+                <i className={`size-1.5 rounded-full ${live ? "bg-dl blip" : "bg-line2"}`} />
+                {live ? "shift live" : "idle"}
+              </span>
+            </div>
+          )}
+          <div className={`flex gap-2 ${collapsed ? "flex-col" : ""}`}>
             <button
               onClick={toggleTheme}
               className="flex flex-1 items-center justify-center gap-2 border border-line2 px-2 py-2 font-mono text-[0.62rem] uppercase tracking-wider text-mut transition-colors hover:border-hi hover:text-hi"
               aria-label="Toggle theme"
+              title={collapsed ? `Theme: ${s.theme}` : undefined}
             >
               {s.theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-              {s.theme}
+              {!collapsed && s.theme}
             </button>
             <button
               onClick={reset}
               className="flex items-center justify-center border border-line2 px-2.5 py-2 text-mut transition-colors hover:border-dn hover:text-dn"
-              aria-label="Reset all saved data"
-              title="Reset all saved data"
+              aria-label="Reset plans, shifts and actuals to demo data"
+              title="Reset plans, shifts and actuals to demo data"
             >
               <RotateCcw className="size-3.5" />
             </button>
           </div>
-          <p className="mt-3 font-mono text-[0.55rem] leading-relaxed text-mut">
-            All data stays in this browser. Nothing is sent anywhere.
-          </p>
+          {!collapsed && (
+            <p className="mt-3 font-mono text-[0.55rem] leading-relaxed text-mut">
+              Machines, operators and qualifications are saved to this workspace.
+            </p>
+          )}
         </div>
       </aside>
 
@@ -163,13 +214,13 @@ function Shell() {
             </button>
           </div>
         </div>
-        <div className="flex gap-1.5 overflow-x-auto px-3 pb-2">
+        <nav aria-label="Fleet sections" className="flex gap-1.5 overflow-x-auto px-3 pb-2">
           {NAV.map((n) => navBtn(n, true))}
-        </div>
+        </nav>
       </header>
 
       {/* ---- content ---- */}
-      <main className="px-4 py-6 lg:pl-60 lg:pr-8 lg:py-8">
+      <main className={`px-4 py-6 lg:pr-8 lg:py-8 ${collapsed ? "lg:pl-20" : "lg:pl-60"}`}>
         <div className="mx-auto max-w-[1440px]">
           <AnimatePresence mode="wait">
             <motion.div
@@ -190,7 +241,7 @@ function Shell() {
               <Chip>{Object.keys(s.plans).length} plans</Chip>
               <Chip>{Object.keys(s.shifts).length} shifts</Chip>
             </span>
-            <span>Current shift window: {nowShift(s.dayStart).shift} · local storage only</span>
+            <span>Current shift window: {nowShift(s.dayStart).shift}</span>
           </footer>
         </div>
       </main>
@@ -211,7 +262,9 @@ export default function App() {
 
   return (
     <StoreProvider>
-      <Shell />
+      <OperatorQualificationsProvider>
+        <Shell />
+      </OperatorQualificationsProvider>
     </StoreProvider>
   );
 }

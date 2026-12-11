@@ -11,6 +11,7 @@ import {
   type PlanMode,
 } from "../lib/store";
 import { addDays, dl, fmt, todayStr } from "../data/ffp";
+import { MACHINE_PRIORITIES, isMachinePriority } from "../data/machines";
 import {
   Bar,
   Btn,
@@ -39,7 +40,7 @@ import {
 } from "lucide-react";
 
 export default function Plan({ go }: { go: (r: Route) => void }) {
-  const { s, set, say } = useStore();
+  const { s, set, say, fleet } = useStore();
   const date = s.date;
   const [addId, setAddId] = useState("");
 
@@ -76,10 +77,13 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
 
   const inPlan = new Set(c.p.ids);
   const candidates = s.machines.filter((m) => !inPlan.has(m.id));
+  const availableId = candidates.some((m) => m.id === addId) ? addId : "";
+  const archivedIds = new Set(s.archivedMachines.map((m) => m.id));
 
+  const addAllMachines = () => upd((p) => { p.ids = [...new Set([...p.ids, ...s.machines.map((m) => m.id)])]; });
   const addMachine = (id: string) => {
-    if (!id) return;
-    upd((p) => p.ids.push(id));
+    if (!candidates.some((m) => m.id === id)) return;
+    upd((p) => { if (!p.ids.includes(id)) p.ids.push(id); });
     setAddId("");
     say(`${id} added to the ${dl(date)} plan.`);
   };
@@ -276,7 +280,7 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
                         <span className="flex items-center gap-2">
                           <MachineIcon type={r.m.type} className="size-4 text-mut" />
                           <b className="font-mono text-xs">{r.m.id}</b>
-                          {r.m.status === "down" && <Chip tone="dn">Down</Chip>}
+                          {archivedIds.has(r.m.id) ? <Chip>Removed</Chip> : r.m.status === "down" ? <Chip tone="dn">Down</Chip> : null}
                         </span>
                       </td>
                       <td>
@@ -289,18 +293,17 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
                       <td className="n tabular-nums">{r.m.rate}</td>
                       <td>
                         <select
+                          aria-label={`Priority for ${r.m.id}`}
                           value={r.m.priority}
-                          onChange={(e) =>
-                            set((d) => {
-                              const m = d.machines.find((x) => x.id === r.m.id);
-                              if (m) m.priority = e.target.value as typeof m.priority;
-                            })
-                          }
+                          disabled={archivedIds.has(r.m.id) || fleet.status !== "ready" || fleet.saving.has(r.m.id)}
+                          onChange={(e) => {
+                            const priority = e.target.value;
+                            if (isMachinePriority(priority)) void fleet.updateMachine(r.m.id, { priority })
+                              .catch((err: unknown) => say(err instanceof Error ? err.message : "Could not save machine priority."));
+                          }}
                           className="border border-line bg-tint px-2 py-1 font-mono text-[0.68rem] uppercase text-ink outline-none focus:border-hi"
                         >
-                          <option>High</option>
-                          <option>Normal</option>
-                          <option>Low</option>
+                          {MACHINE_PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}
                         </select>
                       </td>
                       {(["day", "night"] as const).map((sh) => (
@@ -352,9 +355,9 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
                 title="No machines planned"
                 hint="Add machines to start allocating the ceiling across the Day and Night shifts."
                 action={
-                  <Btn variant="hi" onClick={() => upd((p) => (p.ids = s.machines.map((m) => m.id)))}>
-                    <Plus className="size-3.5" /> Add all machines
-                  </Btn>
+                  s.machines.length ? (
+                    <Btn variant="hi" onClick={addAllMachines}><Plus className="size-3.5" /> Add all machines</Btn>
+                  ) : <Btn onClick={() => go("rates")}>Manage fleet</Btn>
                 }
               />
             </div>
@@ -363,7 +366,7 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
           {c.rows.length > 0 && (
             <div className="flex flex-wrap items-end gap-3 border-t border-line p-4">
               <Field label="Add a machine" className="min-w-[220px] flex-1">
-                <SelectInput value={addId} onChange={(e) => setAddId(e.target.value)}>
+                <SelectInput aria-label="Add a machine" value={availableId} onChange={(e) => setAddId(e.target.value)}>
                   <option value="">Choose fleet no…</option>
                   {candidates.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -372,11 +375,11 @@ export default function Plan({ go }: { go: (r: Route) => void }) {
                   ))}
                 </SelectInput>
               </Field>
-              <Btn variant="hi" onClick={() => addMachine(addId)} disabled={!addId}>
+              <Btn variant="hi" onClick={() => addMachine(availableId)} disabled={!availableId}>
                 <Plus className="size-3.5" /> Add machine
               </Btn>
               <Btn
-                onClick={() => upd((p) => (p.ids = s.machines.map((m) => m.id)))}
+                onClick={addAllMachines}
                 disabled={candidates.length === 0}
               >
                 Add all shown

@@ -14,7 +14,6 @@ import {
   BUCKET_OF,
   CODE,
   CODES,
-  RAW,
   addDays,
   appliesTo,
   dl,
@@ -23,24 +22,17 @@ import {
   type Code,
   type MType,
   todayStr,
+  ymd,
 } from "../data/ffp";
+import { seedMachines, type FleetRegistry, type Machine, type Priority } from "../data/machines";
+import { useFleetRegistry } from "./fleet-registry";
+
+export type { Machine, MStatus, Priority } from "../data/machines";
 
 /* ============================ types ============================ */
 
-export type MStatus = "up" | "standby" | "down";
-export type Priority = "High" | "Normal" | "Low";
 export type ShiftKey = "day" | "night";
 export type PlanMode = "eq" | "prio" | "manual";
-
-export type Machine = {
-  id: string;
-  make: string;
-  model: string;
-  type: MType;
-  rate: number;
-  status: MStatus;
-  priority: Priority;
-};
 
 export type PlanDay = {
   cap: number;
@@ -52,14 +44,17 @@ export type PlanDay = {
 
 export type Ev = { t: number; c: number };
 export type Stamp = { t: number; n: string };
+export type OperatorStamp = Stamp & { operatorId?: string };
 
 export type Unit = {
   ev: Ev[];
   exc: string | null;
   asg: Stamp[];
-  op: Stamp[];
+  op: OperatorStamp[];
   loc: Stamp[];
   dump: Stamp[];
+  /** Specific source location — dig units only. */
+  source?: Stamp[];
 };
 
 export type ShiftRec = {
@@ -71,13 +66,52 @@ export type ShiftRec = {
   units: Record<string, Unit>;
 };
 
-export type Act = Record<string, { day: number; night: number }>;
+export type MeterReading = {
+  start: number | null;
+  end: number | null;
+};
 
-export type State = {
-  machines: Machine[];
+export type ActDay = {
+  day: number;
+  night: number;
+  readings?: {
+    day?: Record<string, MeterReading>;
+    night?: Record<string, MeterReading>;
+  };
+};
+
+export type Act = Record<string, ActDay>;
+
+/* ---- editable equipment-log report data (keyed by date|shift|machine) ---- */
+export type ReportHeader = {
+  operatorName?: string;
+  operatorId?: string;
+  crew?: string;
+  machineId?: string;
+  machineType?: string;
+};
+export type ReportRow = {
+  id: string;
+  group: string;
+  code: number | null;
+  cells: boolean[];
+};
+export type ReportSourceRow = {
+  id: string;
+  name: string;
+  cells: boolean[];
+};
+export type ReportLog = {
+  header?: ReportHeader;
+  rows?: ReportRow[];
+  sources?: ReportSourceRow[];
+};
+
+export type State = FleetRegistry & {
   plans: Record<string, PlanDay>;
   shifts: Record<string, ShiftRec>;
   act: Act;
+  reports?: Record<string, ReportLog>;
   theme: "dark" | "light";
   date: string;
   adate: string;
@@ -98,18 +132,6 @@ export const defaultPlan = (): PlanDay => ({
   hours: {},
 });
 
-function seedMachines(): Machine[] {
-  return RAW.map(([make, model, id, rate, type]) => ({
-    id,
-    make,
-    model,
-    type,
-    rate,
-    status: "up" as MStatus,
-    priority: "Normal" as Priority,
-  }));
-}
-
 function mkUnit(
   ev: Ev[],
   exc: string | null = null,
@@ -124,14 +146,15 @@ function mkUnit(
     op: op ? [{ t, n: op }] : [],
     loc: place && place[0] === "loc" ? [{ t, n: place[1] }] : [],
     dump: place && place[0] === "dump" ? [{ t, n: place[1] }] : [],
+    source: [],
   };
 }
 
-export function seed(): State {
+export function seed(fleet: FleetRegistry = { machines: seedMachines(), archivedMachines: [] }): State {
   const today = todayStr();
   const yday = addDays(today, -1);
   const state: State = {
-    machines: seedMachines(),
+    ...fleet,
     plans: {},
     shifts: {},
     act: {},
@@ -322,6 +345,18 @@ export function seed(): State {
     };
   }
 
+  const activeIds = new Set(state.machines.map((machine) => machine.id));
+  for (const [key, shift] of Object.entries(state.shifts)) {
+    for (const [id, unit] of Object.entries(shift.units)) {
+      if (!activeIds.has(id)) delete shift.units[id];
+      else if (unit.exc && !activeIds.has(unit.exc)) {
+        unit.exc = null;
+        unit.asg = [];
+      }
+    }
+    if (Object.keys(shift.units).length === 0) delete state.shifts[key];
+  }
+
   return state;
 }
 
@@ -331,9 +366,12 @@ function load(): State {
       const raw = localStorage.getItem(KEY);
       if (raw) {
         const x = JSON.parse(raw) as State;
-        if (x && x.machines?.length) {
-          const fresh = seed();
-          return { ...fresh, ...x, date: todayStr(), adate: x.adate || todayStr() };
+        if (Array.isArray(x?.machines)) {
+          return {
+            ...seed(), ...x,
+            archivedMachines: Array.isArray(x.archivedMachines) ? x.archivedMachines : [],
+            date: todayStr(), adate: x.adate || todayStr(),
+          };
         }
       }
     }
@@ -453,7 +491,7 @@ export type ShiftModel = {
 export function shiftModel(state: State, rec: ShiftRec, now: number): ShiftModel {
   const end = rec.end ?? now;
   const [ws, we] = shiftWin(rec.date, rec.shift, state.dayStart);
-  const byId = new Map(state.machines.map((m) => [m.id, m]));
+  const byId = new Map([...state.archivedMachines, ...state.machines].map((m) => [m.id, m]));
   const units: ShiftUnit[] = [];
   const K = zero();
 
@@ -543,9 +581,9 @@ const PW: Record<Priority, number> = { High: 3, Normal: 2, Low: 1 };
 
 export function planCalc(state: State, date: string): PlanCalc {
   const p = state.plans[date] ?? defaultPlan();
-  const list = p.ids
-    .map((id) => state.machines.find((m) => m.id === id))
-    .filter((m): m is Machine => !!m);
+  const historical = state.archivedMachines.filter((m) => date < ymd(new Date(m.archivedAt)));
+  const byId = new Map<string, Machine>([...historical, ...state.machines].map((m) => [m.id, m]));
+  const list = p.ids.map((id) => byId.get(id)).filter((m): m is Machine => !!m);
 
   const rates = list.reduce((a, m) => a + m.rate, 0);
   const wrates = list.reduce((a, m) => a + m.rate * PW[m.priority], 0);
@@ -713,6 +751,7 @@ type Ctx = {
   set: (fn: (draft: State) => void) => void;
   say: (msg: string) => void;
   reset: () => void;
+  fleet: ReturnType<typeof useFleetRegistry>;
 };
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -721,9 +760,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<State>(load);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  const syncTimer = useRef<number | undefined>(undefined);
+  const needsSync = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
+  const applyFleet = useCallback((update: (fleet: FleetRegistry) => FleetRegistry) => {
+    setS((prev) => ({ ...prev, ...update({ machines: prev.machines, archivedMachines: prev.archivedMachines }) }));
+  }, []);
+  const fleet = useFleetRegistry(applyFleet);
 
   const set = useCallback((fn: (draft: State) => void) => {
+    needsSync.current = true;
     setS((prev) => {
       const next: State = JSON.parse(JSON.stringify(prev));
       fn(next);
@@ -738,50 +783,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reset = useCallback(() => {
-    localStorage.removeItem(KEY);
-    const fresh = seed();
-    setS(fresh);
-    fetch("/api/state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fresh),
-    }).catch(() => {});
-    say("All saved data reset to the demo fleet.");
+    needsSync.current = true;
+    setS((prev) => seed({ machines: prev.machines, archivedMachines: prev.archivedMachines }));
+    say("Plans, shifts and actuals reset to demo data. Machines and operators were kept.");
   }, [say]);
 
-  /* Hydrate from server if localStorage had no saved state on initial load */
+  // The fleet registry is loaded separately; an older shift snapshot must not overwrite it.
   useEffect(() => {
-    const hasLocal = typeof window !== "undefined" && !!localStorage.getItem(KEY);
-    fetch("/api/state")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((remote: { state?: State } | null) => {
-        if (!hasLocal && remote?.state?.machines?.length) {
-          setS((prev) => ({
-            ...prev,
-            ...remote.state,
-            date: todayStr(),
-            adate: remote.state?.adate || todayStr(),
-          }));
+    const controller = new AbortController();
+    async function hydrate() {
+      try {
+        let hasLocal = false;
+        try {
+          const raw = localStorage.getItem(KEY);
+          hasLocal = !!raw && Array.isArray(JSON.parse(raw)?.machines);
+        } catch { /* Ignore blocked or corrupt local storage. */ }
+        if (hasLocal) return;
+        const response = await fetch("/api/state", { signal: controller.signal });
+        const remote: { state?: State } | null = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted && !needsSync.current && remote?.state) {
+          const { machines: _machines, archivedMachines: _archived, ...workspace } = remote.state;
+          setS((prev) => ({ ...prev, ...workspace, date: todayStr(), adate: workspace.adate || todayStr() }));
         }
-      })
-      .catch(() => {});
+      } catch { /* Keep the locally loaded state. */ }
+      finally {
+        if (!controller.signal.aborted) setHydrated(true);
+      }
+    }
+    void hydrate();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
-    } catch {
-      /* storage full or blocked */
-    }
-    window.clearTimeout(syncTimer.current);
-    syncTimer.current = window.setTimeout(() => {
+    } catch { /* Storage full or blocked. */ }
+    if (!needsSync.current) return;
+    const timerId = window.setTimeout(() => {
+      needsSync.current = false;
       fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(s),
       }).catch(() => {});
     }, 600);
-  }, [s]);
+    return () => window.clearTimeout(timerId);
+  }, [s, hydrated]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = s.theme;
@@ -793,10 +841,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [s.theme]);
 
   return (
-    <StoreCtx.Provider value={{ s, set, say, reset }}>
+    <StoreCtx.Provider value={{ s, set, say, reset, fleet }}>
       {children}
       {toast && (
-        <div className="rise no-print fixed bottom-5 right-5 z-[120] max-w-sm border border-line bg-card px-4 py-3 shadow-[var(--shadow)]">
+        <div role="status" className="rise no-print fixed bottom-5 right-5 z-[120] max-w-sm border border-line bg-card px-4 py-3 shadow-[var(--shadow)]">
           <div className="flex items-start gap-3">
             <span className="mt-1 size-2 shrink-0 bg-hi" />
             <p className="font-mono text-[0.7rem] leading-relaxed uppercase tracking-wide text-ink">
@@ -834,7 +882,7 @@ export const PRESTART_MIN = 30;
 
 export function unitOf(rec: ShiftRec, id: string): Unit {
   if (!rec.units[id])
-    rec.units[id] = { ev: [], exc: null, asg: [], op: [], loc: [], dump: [] };
+    rec.units[id] = { ev: [], exc: null, asg: [], op: [], loc: [], dump: [], source: [] };
   return rec.units[id];
 }
 

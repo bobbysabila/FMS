@@ -265,6 +265,10 @@ function barHtml(pct: number, color: string) {
   return `<div style="height:14px;background:#1E1F23;border-radius:7px;overflow:hidden"><div style="height:100%;width:${Math.max(1, pct)}%;background:${color};border-radius:7px"></div></div>`;
 }
 
+function escapeReportText(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
   const m = shiftModel(state, rec, now);
   const tot = m.top.reduce((a, t) => a + t.ms, 0) || 1;
@@ -299,7 +303,7 @@ export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
     @media print{body{padding:16px}@page{size:A4 landscape;margin:12mm}}
   `;
 
-  let html = `<!doctype html><html><head><meta charset="utf-8"><title>Shift Summary — ${rec.date} ${rec.shift}</title><style>${css}</style></head><body>`;
+  let html = `<!doctype html><html><head><meta charset="utf-8"><title>Shift Summary — ${escapeReportText(rec.date)} ${escapeReportText(rec.shift)}</title><style>${css}</style></head><body>`;
   html += `<h1>Shift Summary</h1>`;
   html += `<div class="sub">${longDate(rec.date)} · ${rec.shift === "day" ? "Day" : "Night"} shift</div>`;
 
@@ -338,11 +342,11 @@ export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
   html += `</tr></thead><tbody>`;
   m.units.forEach((u) => {
     html += `<tr>`;
-    html += `<td><b>${u.id}</b></td>`;
-    html += `<td>${u.m.type}</td>`;
-    html += `<td>${u.allOps.join(" → ") || "—"}</td>`;
-    html += `<td>${u.allExcs.join(" → ") || "—"}</td>`;
-    html += `<td>${u.allPlaces.join(" → ") || "—"}</td>`;
+    html += `<td><b>${escapeReportText(u.id)}</b></td>`;
+    html += `<td>${escapeReportText(u.m.type)}</td>`;
+    html += `<td>${escapeReportText(u.allOps.join(" → ") || "—")}</td>`;
+    html += `<td>${escapeReportText(u.allExcs.join(" → ") || "—")}</td>`;
+    html += `<td>${escapeReportText(u.allPlaces.join(" → ") || "—")}</td>`;
     html += `<td class="n">${hh(u.M.ot)}</td>`;
     html += `<td class="n">${hh(u.M.od)}</td>`;
     html += `<td class="n">${hh(u.M.os)}</td>`;
@@ -378,7 +382,7 @@ export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
   m.units.forEach((u) => {
     const uTop = perUnitDelays(u);
     if (!uTop.length) return;
-    html += `<div class="unit-hdr">${u.id} — ${u.m.make} ${u.m.model} (${u.m.type})</div>`;
+    html += `<div class="unit-hdr">${escapeReportText(u.id)} — ${escapeReportText(u.m.make)} ${escapeReportText(u.m.model)} (${escapeReportText(u.m.type)})</div>`;
     uTop.forEach((t) => {
       const pctW = uTop[0].ms > 0 ? (t.ms / uTop[0].ms) * 100 : 0;
       html += `<div class="delay-row">`;

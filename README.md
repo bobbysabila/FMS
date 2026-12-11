@@ -1,6 +1,8 @@
 # Fleet Management System
 
-**Live app:** [https://3000-igfb7by3srjeuga5xzkdp.e2b.app](https://3000-igfb7by3srjeuga5xzkdp.e2b.app)
+**Live site (GitHub Pages):** [https://bobbysabila.github.io/fleet-fuel-planner/](https://bobbysabila.github.io/fleet-fuel-planner/)
+
+The root `index.html` is a self-contained production bundle, so GitHub Pages works directly with **Source: Deploy from a branch** → **`main` / `/ (root)`**. All fleet machines, operators (with ID numbers and crews), model qualifications, plans, dispatches, actuals, and equipment-log reports persist in `localStorage` on GitHub Pages and also sync with PostgreSQL when running the Next.js server.
 
 Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. Built for mine-site operations: a 24-hour fuel ceiling, a live dispatch board with TUM status codes, actual fuel tracking, and per-machine burn rates.
 
@@ -8,13 +10,21 @@ Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. B
 
 - **Dashboard** — fleet availability, planned vs. actual fuel, live shift donut, weekly fuel chart, alerts, and recent shifts at a glance.
 - **Plan** — set a 24-hour fuel ceiling and allocate ready hours across Day and Night shifts using Equal, Priority, or Manual modes, with a live tank visualization and suggestions.
-- **Dispatch** — drag machines onto the board, assign haul trucks to excavators, record TUM status codes live, and watch the shift timeline fill in. Dig-unit delays automatically push assigned trucks to `WAIT DIG UNIT`.
+- **Dispatch** — drag machines onto the board, assign haul trucks to excavators, and watch the shift timeline fill in. Dump assignments show the live truck count (and truck IDs) at every location, including trucks assigned to excavators; the truck location selector also shows these counts. On each machine, choose a TUM colour filter (Ready/green, Delay/yellow, Standby/blue, Down/red) to show only applicable status descriptions in the code picker. Selecting a code records the status; choosing a colour alone does not. Work location is typed in for non-truck units, and dig units also carry a **Source location** for their specific working area. Dig-unit delays automatically push assigned trucks to `WAIT DIG UNIT`.
 - **Actuals** — compare planned fuel against actual day/night consumption, enter dipsheet values, and analyze variance, cumulative fuel, and fuel by machine type.
 - **Shifts** — every dispatch is saved automatically with availability, utilisation, production, and estimated fuel; reopen any shift in Dispatch.
+- **Operators** — add operators by first name, last name, ID number, and crew, then tick the machine models they can operate. To remove someone, use the trash icon next to their name and confirm. Removed operators are no longer offered for new Dispatch assignments; existing shift records are unchanged.
+- **Reports** — an equipment log per shift built from dispatch history: operator, crew, machine, SMU start/end readings, a 15-minute time grid of TUM activities with per-row hours, a material/source block, and a time-category summary (ready, delays, standby, planned loss, breakdown loss). Includes a shift-summary tab and a print view.
 - **Codes** — the full TUM status code book (OK Tedi Operations Metrics Book) with search and filters by category and machine type.
-- **Burn rates** — fleet list with editable L/hr burn rates, status (Up / Standby / Down), and planning priority.
+- **Burn rates** — add or remove machines and edit burn rates, status, and planning priority. Each new make/model gets an **Operates** column automatically; matching machines share one column. When the last active unit for a model is removed, its column hides and any qualifications stay saved for that model. Removed machines remain visible in recorded shifts.
 - **Exports** — styled Excel workbooks and print-ready PDF shift summaries, plus CSV/Excel exports for plans, actuals, and burn rates.
 - **Theming** — dark and light dispatch-console themes with a graphite / bone / ignition-orange palette.
+
+## Selected UI options
+
+- **Add operator:** Option B
+- **Operator roster:** Option A
+- **Add machine:** Option A
 
 ## Tech Stack
 
@@ -28,7 +38,7 @@ Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. B
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20.9+
 - A PostgreSQL database
 
 ### Setup
@@ -52,7 +62,7 @@ Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. B
    DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
    ```
 
-4. Apply the database schema:
+4. Apply the database schema. Run this again when upgrading an existing deployment to enable machine and operator management:
 
    ```bash
    npx drizzle-kit push
@@ -79,12 +89,15 @@ src/
 ├── app/            # Next.js App Router pages, layout, global styles, API routes
 │   └── api/
 │       ├── health/ # Health check endpoint
-│       └── state/  # GET/POST application state (PostgreSQL)
+│       ├── state/  # GET/POST application state (PostgreSQL)
+│       ├── machines/                # Active and archived fleet records
+│       ├── operators/               # Operator roster and model qualifications
+│       └── operator-qualifications/ # Save operator eligibility by machine model
 ├── components/     # Shared UI primitives, charts, timeline, shift summary
 ├── data/           # TUM codes, fleet seed data, locations, formatters
 ├── db/             # Drizzle ORM client and schema
 ├── lib/            # State store, exports, hooks, navigation
-├── views/          # Dashboard, Plan, Dispatch, Actuals, Shifts, Codes, Rates
+├── views/          # Dashboard, Plan, Dispatch, Actuals, Shifts, Reports, Codes, Operators, Rates
 └── App.tsx         # App shell with navigation and theming
 ```
 

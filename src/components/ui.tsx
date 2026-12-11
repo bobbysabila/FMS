@@ -23,7 +23,7 @@ import {
 import { CATS, ICON_PATHS, TL, type CatKey, type MType } from "../data/ffp";
 import type { MStatus } from "../lib/store";
 
-export type Route = "dash" | "plan" | "disp" | "act" | "hist" | "codes" | "rates";
+export type Route = "dash" | "plan" | "disp" | "act" | "hist" | "reports" | "codes" | "operators" | "rates";
 
 export const TYPE_COLORS: Record<string, string> = {
   "Haul truck": "#5b93f5",
@@ -308,12 +308,14 @@ export function Modal({
   title,
   children,
   wide = false,
+  size = "md",
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   wide?: boolean;
+  size?: "md" | "lg";
 }) {
   return (
     <AnimatePresence>
@@ -327,13 +329,19 @@ export function Modal({
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !e.defaultPrevented) onClose();
+          }}
         >
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
             initial={{ y: 16, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 10, opacity: 0 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className={`w-full border border-line2 bg-card shadow-[var(--shadow)] ${wide ? "max-w-3xl" : "max-w-lg"}`}
+            className={`w-full border border-line2 bg-card shadow-[var(--shadow)] ${wide ? "max-w-3xl" : size === "lg" ? "max-w-[640px]" : "max-w-lg"}`}
           >
             <header className="flex items-center justify-between border-b border-line px-4 py-3">
               <div className="flex items-center gap-2.5">
