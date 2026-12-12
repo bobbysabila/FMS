@@ -556,7 +556,7 @@ export default function Reports({
       </div>
 
       {tab === "adhoc" ? (
-        <AdhocMonthly month={adhocMonth} />
+        <AdhocMonthly key={adhocMonth} month={adhocMonth} />
       ) : tab === "fuel" ? (
         <Actuals embedded date={date} onDateChange={setDate} />
       ) : tab === "summary" ? (

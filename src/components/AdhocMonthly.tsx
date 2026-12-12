@@ -12,6 +12,10 @@ import {
 import { Btn, Chip, Field, Modal, Panel, TextInput } from "./ui";
 
 const SHIFTS: ShiftKey[] = ["day", "night"];
+const HEADER_HEIGHT = 100;
+const ROW_HEIGHT = 36;
+const FALLBACK_VIRTUAL_WINDOW_ROWS = 64;
+const VIRTUAL_OVERSCAN_ROWS = 12;
 const NUMBER_FIELDS = [
   "startHours",
   "finishHours",
@@ -48,7 +52,7 @@ const HEADERS = [
   { label: "Start Hours", width: 55, vertical: true },
   { label: "Finish Hours", width: 55, vertical: true },
   { label: "Ready Hours", width: 55, vertical: true },
-  { key: "standby", label: DEFAULT_STANDBY_HEADER, displayLabel: "Standby · Operator diesel conservation", width: 70, vertical: true },
+  { key: "standby", label: DEFAULT_STANDBY_HEADER, displayLabel: "Standby with Operator", width: 70, vertical: true },
   { label: "Hours Available", width: 58, vertical: true, tone: "available" },
   { label: "Hours Unavailable", width: 66, vertical: true, tone: "unavailable" },
   { label: "LOAD", width: 56, vertical: true },
@@ -117,6 +121,9 @@ export default function AdhocMonthly({ month }: { month: string }) {
   const [machineFilterOpen, setMachineFilterOpen] = useState(false);
   const [machineQuery, setMachineQuery] = useState("");
   const machineFilterRef = useRef<HTMLDivElement>(null);
+  const tableViewportRef = useRef<HTMLDivElement>(null);
+  const [tableScrollTop, setTableScrollTop] = useState(0);
+  const [tableViewportHeight, setTableViewportHeight] = useState(0);
   const [showStandbyHeaderEditor, setShowStandbyHeaderEditor] = useState(false);
   const [standbyHeaderDraft, setStandbyHeaderDraft] = useState(DEFAULT_STANDBY_HEADER);
   const standbyHeader = s.adhocMonthlyStandbyHeaders?.[month] ?? DEFAULT_STANDBY_HEADER;
@@ -146,11 +153,15 @@ export default function AdhocMonthly({ month }: { month: string }) {
     [includedMachines]
   );
 
-  const saveMachineSelection = (nextIds: string[]) => set((draft) => {
-    draft.adhocMonthlyMachines ??= {};
-    if (nextIds.length === machines.length) delete draft.adhocMonthlyMachines[month];
-    else draft.adhocMonthlyMachines[month] = nextIds;
-  });
+  const saveMachineSelection = (nextIds: string[]) => {
+    set((draft) => {
+      draft.adhocMonthlyMachines ??= {};
+      if (nextIds.length === machines.length) delete draft.adhocMonthlyMachines[month];
+      else draft.adhocMonthlyMachines[month] = nextIds;
+    });
+    if (tableViewportRef.current) tableViewportRef.current.scrollTop = 0;
+    setTableScrollTop(0);
+  };
   const toggleMachine = (id: string, checked: boolean) => {
     const nextIds = new Set(includedMachines.map((machine) => machine.id));
     if (checked) nextIds.add(id);
@@ -206,6 +217,16 @@ export default function AdhocMonthly({ month }: { month: string }) {
     };
   }, [machineFilterOpen]);
 
+  useEffect(() => {
+    const viewport = tableViewportRef.current;
+    if (!viewport || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      setTableViewportHeight(entry.contentRect.height);
+    });
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
   const rows = useMemo<MonthlyRow[]>(() => {
     const [year, monthNumber] = month.split("-").map(Number);
     if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) return [];
@@ -220,6 +241,17 @@ export default function AdhocMonthly({ month }: { month: string }) {
       })));
     }).flat();
   }, [month, includedMachines]);
+
+  const firstVisibleRow = Math.floor(Math.max(0, tableScrollTop - HEADER_HEIGHT) / ROW_HEIGHT);
+  const virtualWindowRows = tableViewportHeight > 0
+    ? Math.ceil(tableViewportHeight / ROW_HEIGHT) + VIRTUAL_OVERSCAN_ROWS * 2
+    : FALLBACK_VIRTUAL_WINDOW_ROWS;
+  const maxStart = Math.max(0, rows.length - virtualWindowRows);
+  const startIndex = Math.min(maxStart, Math.max(0, firstVisibleRow - VIRTUAL_OVERSCAN_ROWS));
+  const endIndex = Math.min(rows.length, startIndex + virtualWindowRows);
+  const visibleRows = rows.slice(startIndex, endIndex);
+  const topSpacerHeight = startIndex * ROW_HEIGHT;
+  const bottomSpacerHeight = (rows.length - endIndex) * ROW_HEIGHT;
 
   const updateNumber = (key: string, field: NumberField, raw: string) => {
     const value = raw.trim() === "" ? undefined : Number(raw);
@@ -375,41 +407,43 @@ export default function AdhocMonthly({ month }: { month: string }) {
         </div>
 
         <div
+          ref={tableViewportRef}
           role="region"
           aria-label="Adhoc monthly entry table"
           tabIndex={0}
+          onScroll={(event) => setTableScrollTop(event.currentTarget.scrollTop)}
           className="max-h-[70vh] overflow-auto border border-line2 focus-visible:outline-offset-[-2px]"
         >
-          <table className="w-full table-fixed border-collapse" style={{ minWidth: 1223 }}>
+          <table aria-rowcount={rows.length ? rows.length + 1 : 2} className="w-full table-fixed border-collapse" style={{ minWidth: 1223 }}>
             <caption className="sr-only">Monthly adhoc equipment entries for {monthName}</caption>
             <colgroup>
               {HEADERS.map((header) => <col key={header.label} style={{ width: header.width }} />)}
             </colgroup>
             <thead>
-              <tr>
+              <tr aria-rowindex={1} style={{ height: HEADER_HEIGHT }}>
                 {HEADERS.map((header) => {
                   const isStandbyHeader = "key" in header && header.key === "standby";
+                  const isVertical = "vertical" in header && header.vertical;
                   const heading = isStandbyHeader ? standbyHeader : header.label;
                   const visibleHeading = isStandbyHeader && standbyHeader === DEFAULT_STANDBY_HEADER && "displayLabel" in header
                     ? header.displayLabel
                     : heading;
+                  const headerSurface = "tone" in header && header.tone === "available"
+                    ? "bg-emerald-600 text-white"
+                    : "tone" in header && header.tone === "unavailable"
+                      ? "bg-red-600 text-white"
+                      : "bg-card text-mut";
                   return (
                     <th
                       key={header.label}
                       scope="col"
                       title={heading}
-                      className={`sticky top-0 z-20 border border-line2 px-1 py-2 text-center text-[0.62rem] font-bold ${
-                        "tone" in header && header.tone === "available"
-                          ? "bg-emerald-600 text-white"
-                          : "tone" in header && header.tone === "unavailable"
-                            ? "bg-red-600 text-white"
-                            : "bg-card text-ink"
-                      } ${isStandbyHeader ? "relative" : ""}`}
-                      style={{ height: 112 }}
+                      className={`sticky top-0 z-20 whitespace-normal border border-line2 px-1 py-2 text-center align-middle font-mono text-[0.625rem] font-normal uppercase leading-tight tracking-[0.12em] ${headerSurface} ${isStandbyHeader ? "relative" : ""}`}
+                      style={{ height: HEADER_HEIGHT }}
                     >
-                      {"vertical" in header && header.vertical ? (
+                      {isVertical ? (
                         <span
-                          className={`mx-auto inline-block ${isStandbyHeader ? "max-h-20" : "max-h-24"} whitespace-normal break-words leading-tight`}
+                          className="mx-auto inline-block max-h-[84px] whitespace-normal break-words leading-tight"
                           style={{ writingMode: "vertical-rl", textOrientation: "mixed", overflowWrap: "anywhere" }}
                         >
                           {visibleHeading}
@@ -437,12 +471,18 @@ export default function AdhocMonthly({ month }: { month: string }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row, index) => {
+              {topSpacerHeight > 0 && (
+                <tr aria-hidden style={{ height: topSpacerHeight }}>
+                  <td colSpan={HEADERS.length} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
+              {visibleRows.map((row, visibleIndex) => {
+                const index = startIndex + visibleIndex;
                 const entry = monthEntries[row.key] ?? {};
                 const rowLabel = `${row.machine.id} on ${dateLabel(row.date)} (${row.shift} shift)`;
                 const separatedDate = index === 0 || rows[index - 1]?.date !== row.date;
                 return (
-                  <tr key={row.key} className={separatedDate ? "border-t-2 border-line2" : ""}>
+                  <tr key={row.key} aria-rowindex={index + 2} style={{ height: ROW_HEIGHT }} className={separatedDate ? "border-t-2 border-line2" : ""}>
                     <td className="border border-line2 bg-card px-2 py-1.5 font-mono text-[0.68rem] tabular-nums text-ink">
                       {dateLabel(row.date)}
                     </td>
@@ -487,8 +527,13 @@ export default function AdhocMonthly({ month }: { month: string }) {
                   </tr>
                 );
               })}
+              {bottomSpacerHeight > 0 && (
+                <tr aria-hidden style={{ height: bottomSpacerHeight }}>
+                  <td colSpan={HEADERS.length} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                </tr>
+              )}
               {!rows.length && (
-                <tr>
+                <tr aria-rowindex={2}>
                   <td colSpan={HEADERS.length} className="border border-line2 px-4 py-10 text-center font-mono text-xs uppercase tracking-wider text-mut">
                     {machines.length ? "No assets selected for this month. Tick one or more machines above." : "No assets are available in the fleet."}
                   </td>
