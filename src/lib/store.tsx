@@ -136,6 +136,8 @@ export type State = FleetRegistry & {
   reports?: Record<string, ReportLog>;
   /** Keyed by YYYY-MM-DD|asset ID|day-or-night shift. */
   adhocMonthly?: Record<string, AdhocMonthlyEntry>;
+  /** Per-month asset filter; an absent month uses all available assets. */
+  adhocMonthlyMachines?: Record<string, string[]>;
   /** Tab visibility is independent of machine records, dispatch and report contents. */
   reportTabs?: Record<string, import("./report-tabs").ReportTabPreferences>;
   theme: "dark" | "light";
