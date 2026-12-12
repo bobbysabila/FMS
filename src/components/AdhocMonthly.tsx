@@ -19,9 +19,8 @@ const NUMBER_FIELDS = [
   "standbyConservationHours",
   "hoursAvailable",
   "hoursUnavailable",
-  "tons",
 ] as const;
-type NumberField = (typeof NUMBER_FIELDS)[number];
+type NumberField = (typeof NUMBER_FIELDS)[number] | "tons";
 type TextField = "operator" | "location" | "department" | "comments" | "load";
 
 type MonthlyRow = {
@@ -32,22 +31,22 @@ type MonthlyRow = {
 };
 
 const HEADERS = [
-  { label: "Date", width: 100 },
-  { label: "Asset No", width: 105 },
-  { label: "Description", width: 175 },
-  { label: "Start Hours", width: 64, vertical: true },
-  { label: "Finish Hours", width: 64, vertical: true },
-  { label: "Ready Hours", width: 64, vertical: true },
-  { label: "Standby with Operator Diesel Conservation Measures", displayLabel: "Standby · Operator diesel conservation", width: 82, vertical: true },
-  { label: "Hours Available", width: 72, vertical: true, tone: "available" },
-  { label: "Hours Unavailable", width: 72, vertical: true, tone: "unavailable" },
-  { label: "Tons", width: 76, vertical: true },
-  { label: "Operator", width: 155, vertical: true },
-  { label: "Location", width: 145, vertical: true },
-  { label: "Department - EWERD", width: 110, vertical: true },
-  { label: "Comments", width: 225 },
-  { label: "LOAD", width: 72, vertical: true },
-  { label: "Shift", width: 58, vertical: true },
+  { label: "Date", width: 86 },
+  { label: "Asset No", width: 74 },
+  { label: "Description", width: 118 },
+  { label: "Shift", width: 52, vertical: true },
+  { label: "Start Hours", width: 55, vertical: true },
+  { label: "Finish Hours", width: 55, vertical: true },
+  { label: "Ready Hours", width: 55, vertical: true },
+  { label: "Standby with Operator Diesel Conservation Measures", displayLabel: "Standby · Operator diesel conservation", width: 70, vertical: true },
+  { label: "Hours Available", width: 58, vertical: true, tone: "available" },
+  { label: "Hours Unavailable", width: 66, vertical: true, tone: "unavailable" },
+  { label: "LOAD", width: 56, vertical: true },
+  { label: "Tons", width: 58, vertical: true },
+  { label: "Operator", width: 100, vertical: true },
+  { label: "Location", width: 100, vertical: true },
+  { label: "Department - EWERD", width: 90, vertical: true },
+  { label: "Comments", width: 130 },
 ] as const;
 
 const rowKey = (date: string, assetId: string, shift: ShiftKey) => `${date}|${assetId}|${shift}`;
@@ -120,6 +119,28 @@ export default function AdhocMonthly({ month }: { month: string }) {
     return list.sort((a, b) => rank(a) - rank(b) || a.type.localeCompare(b.type) ||
       a.id.localeCompare(b.id, undefined, { numeric: true }));
   }, [month, monthEntries, s.machines, s.archivedMachines]);
+  const savedSelection = s.adhocMonthlyMachines?.[month];
+  const includedMachines = useMemo(() => {
+    if (!savedSelection) return machines;
+    const includedIds = new Set(savedSelection);
+    return machines.filter((machine) => includedIds.has(machine.id));
+  }, [machines, savedSelection]);
+  const includedIds = useMemo(
+    () => new Set(includedMachines.map((machine) => machine.id)),
+    [includedMachines]
+  );
+
+  const saveMachineSelection = (nextIds: string[]) => set((draft) => {
+    draft.adhocMonthlyMachines ??= {};
+    if (nextIds.length === machines.length) delete draft.adhocMonthlyMachines[month];
+    else draft.adhocMonthlyMachines[month] = nextIds;
+  });
+  const toggleMachine = (id: string, checked: boolean) => {
+    const nextIds = new Set(includedMachines.map((machine) => machine.id));
+    if (checked) nextIds.add(id);
+    else nextIds.delete(id);
+    saveMachineSelection(machines.filter((machine) => nextIds.has(machine.id)).map((machine) => machine.id));
+  };
 
   const rows = useMemo<MonthlyRow[]>(() => {
     const [year, monthNumber] = month.split("-").map(Number);
@@ -127,14 +148,14 @@ export default function AdhocMonthly({ month }: { month: string }) {
     const dayCount = new Date(year, monthNumber, 0).getDate();
     return Array.from({ length: dayCount }, (_, index) => {
       const date = `${month}-${String(index + 1).padStart(2, "0")}`;
-      return machines.flatMap((machine) => SHIFTS.map((shift) => ({
+      return includedMachines.flatMap((machine) => SHIFTS.map((shift) => ({
         key: rowKey(date, machine.id, shift),
         date,
         machine,
         shift,
       })));
     }).flat();
-  }, [month, machines]);
+  }, [month, includedMachines]);
 
   const updateNumber = (key: string, field: NumberField, raw: string) => {
     const value = raw.trim() === "" ? undefined : Number(raw);
@@ -164,19 +185,19 @@ export default function AdhocMonthly({ month }: { month: string }) {
         dateLabel(row.date),
         row.machine.id,
         machineDescription(row.machine),
+        shiftLabel(row.shift),
         entry.startHours ?? "",
         entry.finishHours ?? "",
         entry.readyHours ?? "",
         entry.standbyConservationHours ?? "",
         entry.hoursAvailable ?? "",
         entry.hoursUnavailable ?? "",
+        entry.load ?? "",
         entry.tons ?? "",
         entry.operator ?? "",
         entry.location ?? "",
         entry.department ?? "",
         entry.comments ?? "",
-        entry.load ?? "",
-        shiftLabel(row.shift),
       ];
     });
     downloadXLSX(`adhoc-monthly-${month}.xlsx`, [{ name: "Adhoc Monthly", rows: [headers, ...data] }]);
@@ -198,11 +219,40 @@ export default function AdhocMonthly({ month }: { month: string }) {
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="max-w-3xl font-sans text-xs leading-relaxed text-mut">
-            One row is provided for every active asset, date, and day/night shift. Fields save automatically as you type; scroll horizontally for all columns.
+            Tick the assets for this month. Included assets get a row for every date and day/night shift; changes save automatically.
           </p>
           <Btn type="button" onClick={exportMonth} className="shrink-0 px-3 py-2 text-xs">
             <Download aria-hidden className="size-3.5" /> Export Excel
           </Btn>
+        </div>
+
+        <div role="group" aria-label="Assets included in the Adhoc monthly report" className="mb-3 rounded-lg border border-line bg-tint/30 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-sans text-xs font-bold uppercase tracking-wider text-ink">Machines included</p>
+              <p className="mt-1 font-mono text-[0.62rem] text-mut">{includedMachines.length} of {machines.length} selected for {monthName}; hidden assets keep their saved entries.</p>
+            </div>
+            <div className="flex gap-1">
+              <Btn type="button" variant="ghost" className="!px-2 !py-1 text-[0.65rem]" disabled={includedMachines.length === machines.length} onClick={() => saveMachineSelection(machines.map((machine) => machine.id))}>Select all</Btn>
+              <Btn type="button" variant="ghost" className="!px-2 !py-1 text-[0.65rem]" disabled={includedMachines.length === 0} onClick={() => saveMachineSelection([])}>Clear all</Btn>
+            </div>
+          </div>
+          <div className="mt-2 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+            {machines.map((machine) => (
+              <label key={machine.id} title={`${machine.make} ${machine.model}`} className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 font-mono text-[0.62rem] text-ink transition-colors hover:bg-card">
+                <input
+                  type="checkbox"
+                  aria-label={`Include ${machine.id} in Adhoc monthly`}
+                  checked={includedIds.has(machine.id)}
+                  onChange={(event) => toggleMachine(machine.id, event.target.checked)}
+                  className="size-3.5 accent-orange"
+                />
+                <span className="font-bold">{machine.id}</span>
+                <span className="text-mut">{machine.make === "Caterpillar" ? "CAT" : machine.make} {machine.model}</span>
+              </label>
+            ))}
+            {!machines.length && <p className="font-sans text-xs text-mut">No machines are available in the fleet.</p>}
+          </div>
         </div>
 
         <div
@@ -211,7 +261,7 @@ export default function AdhocMonthly({ month }: { month: string }) {
           tabIndex={0}
           className="max-h-[70vh] overflow-auto border border-line2 focus-visible:outline-offset-[-2px]"
         >
-          <table className="w-full table-fixed border-collapse" style={{ minWidth: 1674 }}>
+          <table className="w-full table-fixed border-collapse" style={{ minWidth: 1223 }}>
             <caption className="sr-only">Monthly adhoc equipment entries for {monthName}</caption>
             <colgroup>
               {HEADERS.map((header) => <col key={header.label} style={{ width: header.width }} />)}
@@ -264,15 +314,24 @@ export default function AdhocMonthly({ month }: { month: string }) {
                         {machineDescription(row.machine)}
                       </span>
                     </td>
+                    <td className="border border-line2 bg-card px-2 py-1.5 text-center font-mono text-xs font-bold text-ink">
+                      {shiftLabel(row.shift)}
+                    </td>
                     {NUMBER_FIELDS.map((field, fieldIndex) => (
                       <td key={field} className="border border-line2 px-0.5 py-0.5">
                         <NumericCell
                           value={entry[field]}
-                          label={`${HEADERS[fieldIndex + 3].label} for ${rowLabel}`}
+                          label={`${HEADERS[fieldIndex + 4].label} for ${rowLabel}`}
                           onChange={(raw) => updateNumber(row.key, field, raw)}
                         />
                       </td>
                     ))}
+                    <td className="border border-line2 px-0.5 py-0.5">
+                      <TextCell value={entry.load} label={`Load for ${rowLabel}`} onChange={(value) => updateText(row.key, "load", value)} />
+                    </td>
+                    <td className="border border-line2 px-0.5 py-0.5">
+                      <NumericCell value={entry.tons} label={`Tons for ${rowLabel}`} onChange={(raw) => updateNumber(row.key, "tons", raw)} />
+                    </td>
                     <td className="border border-line2 px-0.5 py-0.5">
                       <TextCell value={entry.operator} label={`Operator for ${rowLabel}`} onChange={(value) => updateText(row.key, "operator", value)} />
                     </td>
@@ -285,19 +344,13 @@ export default function AdhocMonthly({ month }: { month: string }) {
                     <td className="border border-line2 px-0.5 py-0.5">
                       <TextCell value={entry.comments} label={`Comments for ${rowLabel}`} onChange={(value) => updateText(row.key, "comments", value)} />
                     </td>
-                    <td className="border border-line2 px-0.5 py-0.5">
-                      <TextCell value={entry.load} label={`Load for ${rowLabel}`} onChange={(value) => updateText(row.key, "load", value)} />
-                    </td>
-                    <td className="border border-line2 bg-card px-2 py-1.5 text-center font-mono text-xs font-bold text-ink">
-                      {shiftLabel(row.shift)}
-                    </td>
                   </tr>
                 );
               })}
               {!rows.length && (
                 <tr>
                   <td colSpan={HEADERS.length} className="border border-line2 px-4 py-10 text-center font-mono text-xs uppercase tracking-wider text-mut">
-                    No assets are available for this month.
+                    {machines.length ? "No assets selected for this month. Tick one or more machines above." : "No assets are available in the fleet."}
                   </td>
                 </tr>
               )}
@@ -305,7 +358,7 @@ export default function AdhocMonthly({ month }: { month: string }) {
           </table>
         </div>
         <p className="mt-2 font-mono text-[0.6rem] uppercase tracking-wider text-mut">
-          {machines.length} assets · Day (D) and Night (N) rows · Automatically saved with this workspace
+          {includedMachines.length} included of {machines.length} assets · Day (D) and Night (N) rows · Automatically saved with this workspace
         </p>
       </Panel>
     </section>
