@@ -619,6 +619,11 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             >
               Now
             </Btn>
+            {rec?.state === "live" && (
+              <Btn variant="danger" onClick={endShift}>
+                <Square className="size-3.5" /> End shift
+              </Btn>
+            )}
           </>
         }
       />
@@ -637,11 +642,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
       ) : (
         <>
           <DispatchOverview summary={overview}>
-            {rec.state === "live" ? (
-              <Btn variant="danger" onClick={endShift}>
-                <Square className="size-3.5" /> End shift
-              </Btn>
-            ) : (
+            {rec.state === "closed" && (
               <Btn variant="hi" onClick={startShift}>
                 <Play className="size-3.5" /> Reopen shift
               </Btn>
