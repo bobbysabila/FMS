@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Download, Filter, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, Download, Filter, Pencil, Search, X } from "lucide-react";
 import {
   downloadXLSX,
   useStore,
@@ -9,7 +9,7 @@ import {
   type Machine,
   type ShiftKey,
 } from "../lib/store";
-import { Btn, Chip, Panel } from "./ui";
+import { Btn, Chip, Field, Modal, Panel, TextInput } from "./ui";
 
 const SHIFTS: ShiftKey[] = ["day", "night"];
 const NUMBER_FIELDS = [
@@ -30,6 +30,16 @@ type MonthlyRow = {
   shift: ShiftKey;
 };
 
+const DEFAULT_STANDBY_HEADER = "Standby with Operator Diesel Conservation Measures";
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const monthNameOf = (month: string) => {
+  const [year, monthNumber] = month.split("-");
+  return MONTH_NAMES[Number(monthNumber) - 1] ? `${MONTH_NAMES[Number(monthNumber) - 1]} ${year}` : month;
+};
+
 const HEADERS = [
   { label: "Date", width: 86 },
   { label: "Asset No", width: 74 },
@@ -38,14 +48,14 @@ const HEADERS = [
   { label: "Start Hours", width: 55, vertical: true },
   { label: "Finish Hours", width: 55, vertical: true },
   { label: "Ready Hours", width: 55, vertical: true },
-  { label: "Standby with Operator Diesel Conservation Measures", displayLabel: "Standby · Operator diesel conservation", width: 70, vertical: true },
+  { key: "standby", label: DEFAULT_STANDBY_HEADER, displayLabel: "Standby · Operator diesel conservation", width: 70, vertical: true },
   { label: "Hours Available", width: 58, vertical: true, tone: "available" },
   { label: "Hours Unavailable", width: 66, vertical: true, tone: "unavailable" },
   { label: "LOAD", width: 56, vertical: true },
   { label: "Tons", width: 58, vertical: true },
   { label: "Operator", width: 100, vertical: true },
   { label: "Location", width: 100, vertical: true },
-  { label: "Department - EWERD", width: 90, vertical: true },
+  { label: "Department", width: 90, vertical: true },
   { label: "Comments", width: 130 },
 ] as const;
 
@@ -107,6 +117,9 @@ export default function AdhocMonthly({ month }: { month: string }) {
   const [machineFilterOpen, setMachineFilterOpen] = useState(false);
   const [machineQuery, setMachineQuery] = useState("");
   const machineFilterRef = useRef<HTMLDivElement>(null);
+  const [showStandbyHeaderEditor, setShowStandbyHeaderEditor] = useState(false);
+  const [standbyHeaderDraft, setStandbyHeaderDraft] = useState(DEFAULT_STANDBY_HEADER);
+  const standbyHeader = s.adhocMonthlyStandbyHeaders?.[month] ?? DEFAULT_STANDBY_HEADER;
 
   const machines = useMemo(() => {
     const archivedIdsWithEntries = new Set(
@@ -143,6 +156,29 @@ export default function AdhocMonthly({ month }: { month: string }) {
     if (checked) nextIds.add(id);
     else nextIds.delete(id);
     saveMachineSelection(machines.filter((machine) => nextIds.has(machine.id)).map((machine) => machine.id));
+  };
+  const saveStandbyHeader = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const next = standbyHeaderDraft.trim();
+    if (!next) {
+      say("Enter a heading before saving.");
+      return;
+    }
+    set((draft) => {
+      draft.adhocMonthlyStandbyHeaders ??= {};
+      if (next === DEFAULT_STANDBY_HEADER) delete draft.adhocMonthlyStandbyHeaders[month];
+      else draft.adhocMonthlyStandbyHeaders[month] = next;
+    });
+    setShowStandbyHeaderEditor(false);
+    say(`Standby heading saved for ${monthName}.`);
+  };
+  const resetStandbyHeader = () => {
+    set((draft) => {
+      if (draft.adhocMonthlyStandbyHeaders) delete draft.adhocMonthlyStandbyHeaders[month];
+    });
+    setShowStandbyHeaderEditor(false);
+    setStandbyHeaderDraft(DEFAULT_STANDBY_HEADER);
+    say(`Standby heading reset for ${monthName}.`);
   };
   const filteredMachines = useMemo(() => {
     const query = machineQuery.trim().toLowerCase();
@@ -206,7 +242,9 @@ export default function AdhocMonthly({ month }: { month: string }) {
   };
 
   const exportMonth = () => {
-    const headers = HEADERS.map((header) => header.label);
+    const headers = HEADERS.map((header) =>
+      "key" in header && header.key === "standby" ? standbyHeader : header.label
+    );
     const data = rows.map((row) => {
       const entry = monthEntries[row.key] ?? {};
       return [
@@ -232,11 +270,7 @@ export default function AdhocMonthly({ month }: { month: string }) {
     say(`Adhoc monthly report for ${month} exported.`);
   };
 
-  const monthName = useMemo(() => {
-    const parsed = new Date(`${month}-01T00:00:00`);
-    return Number.isNaN(parsed.getTime()) ? month :
-      parsed.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  }, [month]);
+  const monthName = monthNameOf(month);
 
   return (
     <section role="tabpanel" aria-label="Adhoc monthly report" className="space-y-4">
@@ -353,32 +387,53 @@ export default function AdhocMonthly({ month }: { month: string }) {
             </colgroup>
             <thead>
               <tr>
-                {HEADERS.map((header) => (
-                  <th
-                    key={header.label}
-                    scope="col"
-                    title={header.label}
-                    className={`sticky top-0 z-20 border border-line2 px-1 py-2 text-center text-[0.62rem] font-bold ${
-                      "tone" in header && header.tone === "available"
-                        ? "bg-emerald-600 text-white"
-                        : "tone" in header && header.tone === "unavailable"
-                          ? "bg-red-600 text-white"
-                          : "bg-[#c4c4c4] text-[#111]"
-                    }`}
-                    style={{ height: 112 }}
-                  >
-                    {"vertical" in header && header.vertical ? (
-                      <span
-                        className="mx-auto inline-block max-h-24 whitespace-normal break-words leading-tight"
-                        style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", overflowWrap: "anywhere" }}
-                      >
-                        {"displayLabel" in header ? header.displayLabel : header.label}
-                      </span>
-                    ) : (
-                      <span className="block whitespace-normal leading-tight">{header.label}</span>
-                    )}
-                  </th>
-                ))}
+                {HEADERS.map((header) => {
+                  const isStandbyHeader = "key" in header && header.key === "standby";
+                  const heading = isStandbyHeader ? standbyHeader : header.label;
+                  const visibleHeading = isStandbyHeader && standbyHeader === DEFAULT_STANDBY_HEADER && "displayLabel" in header
+                    ? header.displayLabel
+                    : heading;
+                  return (
+                    <th
+                      key={header.label}
+                      scope="col"
+                      title={heading}
+                      className={`sticky top-0 z-20 border border-line2 px-1 py-2 text-center text-[0.62rem] font-bold ${
+                        "tone" in header && header.tone === "available"
+                          ? "bg-emerald-600 text-white"
+                          : "tone" in header && header.tone === "unavailable"
+                            ? "bg-red-600 text-white"
+                            : "bg-card text-ink"
+                      } ${isStandbyHeader ? "relative" : ""}`}
+                      style={{ height: 112 }}
+                    >
+                      {"vertical" in header && header.vertical ? (
+                        <span
+                          className={`mx-auto inline-block ${isStandbyHeader ? "max-h-20" : "max-h-24"} whitespace-normal break-words leading-tight`}
+                          style={{ writingMode: "vertical-rl", textOrientation: "mixed", overflowWrap: "anywhere" }}
+                        >
+                          {visibleHeading}
+                        </span>
+                      ) : (
+                        <span className="block whitespace-normal leading-tight">{visibleHeading}</span>
+                      )}
+                      {isStandbyHeader && (
+                        <button
+                          type="button"
+                          aria-label="Edit standby header"
+                          title="Edit standby column header"
+                          onClick={() => {
+                            setStandbyHeaderDraft(standbyHeader);
+                            setShowStandbyHeaderEditor(true);
+                          }}
+                          className="absolute bottom-1 right-1 grid size-5 place-items-center rounded bg-card/80 text-mut transition-colors hover:text-hi focus-visible:outline focus-visible:outline-hi"
+                        >
+                          <Pencil aria-hidden className="size-3" />
+                        </button>
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
@@ -446,6 +501,36 @@ export default function AdhocMonthly({ month }: { month: string }) {
           {includedMachines.length} included of {machines.length} assets · Day (D) and Night (N) rows · Automatically saved with this workspace
         </p>
       </Panel>
+      <Modal
+        open={showStandbyHeaderEditor}
+        onClose={() => setShowStandbyHeaderEditor(false)}
+        title="Edit standby column header"
+      >
+        <form onSubmit={saveStandbyHeader} className="space-y-4 p-4">
+          <Field label="Standby column heading" hint={`This custom heading is saved for ${monthName} only.`}>
+            <TextInput
+              autoFocus
+              maxLength={60}
+              aria-label="Standby column heading"
+              value={standbyHeaderDraft}
+              onChange={(event) => setStandbyHeaderDraft(event.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+            <Btn type="button" variant="ghost" onClick={resetStandbyHeader} disabled={standbyHeader === DEFAULT_STANDBY_HEADER} className="!px-3 !py-2 text-xs">
+              Reset to default
+            </Btn>
+            <div className="flex gap-2">
+              <Btn type="button" variant="ghost" onClick={() => setShowStandbyHeaderEditor(false)} className="!px-3 !py-2 text-xs">
+                Cancel
+              </Btn>
+              <Btn type="submit" variant="hi" disabled={!standbyHeaderDraft.trim()} className="!px-3 !py-2 text-xs">
+                Save heading
+              </Btn>
+            </div>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }
