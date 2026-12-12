@@ -1,10 +1,11 @@
 "use client";
 
-import type {
-  ButtonHTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  SelectHTMLAttributes,
+import {
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -178,7 +179,7 @@ export function Kpi({
   accent?: string;
 }) {
   return (
-    <div className="rounded-xl border border-line bg-card p-5 shadow-sm">
+    <div className="rounded-xl border border-line bg-card p-3 shadow-sm lg:p-5">
       <div className="flex items-center gap-2 mb-2">
         <span className="size-1.5 rounded-full" style={{ background: accent }} />
         <p className="font-sans text-xs font-bold uppercase tracking-widest text-mut">{label}</p>
@@ -267,13 +268,13 @@ export function PageHead({
   right?: ReactNode;
 }) {
   return (
-    <div className="mb-7">
+    <div className="@container mb-7">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[0.62rem] uppercase tracking-[0.22em] text-mut">
             {kicker}
           </p>
-          <h1 className="mt-2 font-display text-[clamp(2rem,5vw,3.25rem)] font-extrabold uppercase leading-[0.95] tracking-tight text-ink [font-stretch:125%]">
+          <h1 className="mt-2 font-display text-[clamp(2rem,4.6cqw,3.25rem)] font-extrabold uppercase leading-[0.95] tracking-tight text-ink [font-stretch:125%]">
             {title}
           </h1>
         </div>
@@ -417,7 +418,7 @@ function DonutTip({
       <p className="font-sans text-xs font-bold text-ink">
         {item.name} · {valueFormatter ? valueFormatter(item.value) : item.value}
       </p>
-      <p className="mt-1 max-w-[240px] font-mono text-[0.62rem] leading-relaxed text-mut">
+      <p className="mt-1 max-w-[240px] font-mono text-[0.62rem] leading-relaxed text-mut [overflow-wrap:anywhere]">
         {machines.length
           ? machines.slice(0, 12).join(", ") + (machines.length > 12 ? ` +${machines.length - 12} more` : "")
           : "No machines"}
@@ -439,8 +440,16 @@ export function Donut({
   centerSubtext?: string;
   valueFormatter?: (value: number) => string;
 }) {
+  // The live data changes every second. Sweep in once, then update in place.
+  const [entering, setEntering] = useState(true);
   return (
-    <div className="relative h-[180px] w-full">
+    <div className="relative isolate h-[180px] min-w-[168px] flex-1">
+      {(centerText || centerSubtext) && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+          {centerText && <span className="font-display text-2xl font-bold leading-none">{centerText}</span>}
+          {centerSubtext && <span className="mt-1 font-sans text-[0.65rem] font-bold uppercase text-mut">{centerSubtext}</span>}
+        </div>
+      )}
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
@@ -451,21 +460,23 @@ export function Donut({
             outerRadius={80}
             paddingAngle={5}
             dataKey="value"
-            isAnimationActive={false}
+            isAnimationActive={entering ? "auto" : false}
+            animationBegin={0}
+            animationDuration={800}
+            animationEasing="ease-out"
+            onAnimationEnd={() => setEntering(false)}
           >
             {data.map((_, index) => (
               <Cell key={`cell-${index}`} fill={colors[index % colors.length]} stroke="none" />
             ))}
           </Pie>
-          <Tooltip content={<DonutTip valueFormatter={valueFormatter} />} />
+          <Tooltip
+            content={<DonutTip valueFormatter={valueFormatter} />}
+            position={{ y: 0 }}
+            wrapperStyle={{ zIndex: 10, top: "auto", bottom: "calc(50% + 1.75rem)", maxWidth: "100%" }}
+          />
         </PieChart>
       </ResponsiveContainer>
-      {(centerText || centerSubtext) && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          {centerText && <span className="font-display text-2xl font-bold leading-none">{centerText}</span>}
-          {centerSubtext && <span className="mt-1 font-sans text-[0.65rem] font-bold uppercase text-mut">{centerSubtext}</span>}
-        </div>
-      )}
     </div>
   );
 }

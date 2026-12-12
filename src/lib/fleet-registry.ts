@@ -1,5 +1,6 @@
 "use client";
 
+import { requestApi } from "./api";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ArchivedMachine, FleetRegistry, Machine, MachineSettings } from "../data/machines";
 
@@ -19,7 +20,7 @@ export function useFleetRegistry(apply: (update: FleetUpdate) => void) {
     const controller = new AbortController();
     reader.current = controller;
     try {
-      const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal }).catch(() => null);
+      const response = await requestApi(endpoint, { cache: "no-store", signal: controller.signal });
       if (!response || !response.ok) {
         if (!controller.signal.aborted) setStatus("ready");
         return;
@@ -54,11 +55,11 @@ export function useFleetRegistry(apply: (update: FleetUpdate) => void) {
     pending.current.add(input.id);
     setSaving(new Set(pending.current));
     try {
-      const response = await fetch(endpoint, {
+      const response = await requestApi(endpoint, {
         method: "POST",
         headers,
         body: JSON.stringify(input),
-      }).catch(() => null);
+      });
 
       if (response) {
         if (response.ok) {
@@ -101,11 +102,11 @@ export function useFleetRegistry(apply: (update: FleetUpdate) => void) {
     pending.current.add(id);
     setSaving(new Set(pending.current));
     try {
-      const response = await fetch(`${endpoint}/${encodeURIComponent(id)}`, {
+      const response = await requestApi(`${endpoint}/${encodeURIComponent(id)}`, {
         method: "PATCH",
         headers,
         body: JSON.stringify(patch),
-      }).catch(() => null);
+      });
 
       if (response?.ok) {
         const { machine }: { machine: Machine } = await response.json();
@@ -133,7 +134,7 @@ export function useFleetRegistry(apply: (update: FleetUpdate) => void) {
     pending.current.add(id);
     setSaving(new Set(pending.current));
     try {
-      const response = await fetch(`${endpoint}/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
+      const response = await requestApi(`${endpoint}/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (response?.ok) {
         const { machine }: { machine: ArchivedMachine } = await response.json();
         apply((current) => ({

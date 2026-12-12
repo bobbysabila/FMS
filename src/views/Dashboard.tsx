@@ -105,7 +105,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
       <PageHead
         kicker={
           dl(s.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) +
@@ -115,7 +115,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         title="Dashboard"
       />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 @min-[36rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
         <Kpi
           label="Fleet available"
           value={`${up} of ${s.machines.length}`}
@@ -142,10 +142,12 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 @min-[62rem]:grid-cols-3">
+        <div className="min-w-0 @min-[62rem]:col-span-2">
           <Panel
             title="Live shift"
+            className="flex h-full flex-col"
+            bodyClass="flex flex-1 flex-col p-4"
             right={
               live ? (
                 <Chip tone="up">
@@ -156,8 +158,8 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
               )
             }
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-              <div className="flex justify-center">
+            <div className="grid flex-1 grid-cols-1 items-center gap-6 @min-[40rem]:grid-cols-2">
+              <div className="flex flex-wrap items-center justify-center gap-3">
                 <Donut
                   data={liveShiftData}
                   colors={liveShiftColors}
@@ -165,7 +167,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                   centerSubtext="on shift"
                   valueFormatter={(v) => fmt(v / 3600000, 1) + " h"}
                 />
-                <div className="ml-6 space-y-2">
+                <div className="space-y-2">
                   {liveShiftData.map((d, i) => (
                     <div key={d.name} className="flex items-center gap-2">
                       <i className="size-2.5 rounded-full" style={{ background: liveShiftColors[i] }} />
@@ -182,11 +184,11 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                 <div className="space-y-2">
                   {needsAttentionUnits.length > 0 ? (
                     needsAttentionUnits.map((u) => (
-                      <div key={u.id} className="flex items-center justify-between p-2 rounded-lg bg-tint/50">
-                        <div className="flex items-center gap-3">
+                      <div key={u.id} className="flex items-center justify-between gap-2 rounded-lg bg-tint/50 p-2">
+                        <div className="flex min-w-0 items-center gap-3">
                           <span className="font-mono text-xs font-bold">{u.id}</span>
                           <span className="size-2 shrink-0 rounded-full" style={{ background: u.color }} />
-                          <span className="font-sans text-[0.7rem] font-bold text-ink/80 truncate max-w-[140px]">
+                          <span className="font-sans text-[0.7rem] font-bold text-ink/80 truncate">
                             {u.code} {u.desc}
                           </span>
                         </div>
@@ -212,8 +214,13 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         </div>
 
         <div>
-          <Panel title="Fleet status" right={<Chip>{s.machines.length} machines</Chip>}>
-            <div className="flex justify-center mb-6">
+          <Panel
+            title="Fleet status"
+            right={<Chip>{s.machines.length} machines</Chip>}
+            className="flex h-full flex-col"
+            bodyClass="flex flex-1 flex-col p-4"
+          >
+            <div className="mb-6 flex flex-1 flex-wrap items-center justify-center gap-3">
               <Donut
                 data={fleetStatusData}
                 colors={fleetStatusColors}
@@ -221,7 +228,7 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
                 centerSubtext="available"
                 valueFormatter={(v) => `${v} machine${v === 1 ? "" : "s"}`}
               />
-              <div className="ml-6 space-y-2 self-center">
+              <div className="space-y-2">
                 {fleetStatusData.map((d, i) => (
                   <div key={d.name} className="flex items-center justify-between w-24">
                     <div className="flex items-center gap-2">
@@ -254,8 +261,8 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 @min-[62rem]:grid-cols-3">
+        <div className="min-w-0 @min-[62rem]:col-span-2">
           <Panel
             title="Fuel this week"
             right={
@@ -306,8 +313,8 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="grid grid-cols-1 gap-6 @min-[62rem]:grid-cols-3">
+        <div className="min-w-0 @min-[62rem]:col-span-2">
           <Panel
             title="Recent shifts"
             right={

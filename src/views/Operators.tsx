@@ -102,7 +102,7 @@ export default memo(function Operators() {
       >
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-5 pb-4">
           <p className="max-w-xl text-sm leading-relaxed text-mut">
-            Columns follow the active fleet. Tick a model to make that operator available for every matching machine in Dispatch.
+            Columns follow the active fleet. Tick a model to make that operator available in Dispatch and equipment logs for every matching machine.
           </p>
           <span role="status" className="font-mono text-[0.65rem] uppercase tracking-wider text-mut">
             {status === "loading" ? "Loading roster…" : status === "error" ? "Roster unavailable" :

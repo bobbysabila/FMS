@@ -1,5 +1,6 @@
 "use client";
 
+import { requestApi } from "./api";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   INITIAL_OPERATORS,
@@ -114,8 +115,8 @@ export function OperatorQualificationsProvider({ children }: { children: ReactNo
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch(rosterEndpoint, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) return;
+        const response = await requestApi(rosterEndpoint, { cache: "no-store", signal: controller.signal });
+        if (!response?.ok) return;
         const { operators, qualifications }: OperatorRoster = await response.json();
         if (controller.signal.aborted || !Array.isArray(operators)) return;
         const next: Roster = {
@@ -143,11 +144,11 @@ export function OperatorQualificationsProvider({ children }: { children: ReactNo
     if (changingRoster.current) throw new Error("The roster is busy. Please try again.");
     changingRoster.current = true;
     try {
-      const response = await fetch(rosterEndpoint, {
+      const response = await requestApi(rosterEndpoint, {
         method: "POST",
         headers: jsonHeaders,
         body: JSON.stringify(input),
-      }).catch(() => null);
+      });
 
       if (response) {
         if (response.ok) {
@@ -195,7 +196,7 @@ export function OperatorQualificationsProvider({ children }: { children: ReactNo
     if (changingRoster.current) throw new Error("The roster is busy. Please try again.");
     changingRoster.current = true;
     try {
-      await fetch(`${rosterEndpoint}/${encodeURIComponent(operatorId)}`, { method: "DELETE" }).catch(() => null);
+      await requestApi(`${rosterEndpoint}/${encodeURIComponent(operatorId)}`, { method: "DELETE" });
       setRoster((prev) => withoutOperator(prev, operatorId));
     } finally {
       changingRoster.current = false;
@@ -208,11 +209,11 @@ export function OperatorQualificationsProvider({ children }: { children: ReactNo
     pendingRef.current.set(key, qualifies);
     setPending(new Map(pendingRef.current));
     try {
-      const response = await fetch(qualificationsEndpoint, {
+      const response = await requestApi(qualificationsEndpoint, {
         method: "PUT",
         headers: jsonHeaders,
         body: JSON.stringify({ operatorId, modelKey, qualifies }),
-      }).catch(() => null);
+      });
 
       if (response?.status === 404 && response.headers.get("content-type")?.includes("application/json")) {
         const body = await response.json().catch(() => null);

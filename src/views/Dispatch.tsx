@@ -18,7 +18,8 @@ import {
   type ShiftKey,
   type Unit,
 } from "../lib/store";
-import { exportShiftXLSX, exportShiftPDF } from "../lib/exports";
+import { dispatchSummary } from "../lib/dispatch-summary";
+import { DispatchOverview } from "../components/DispatchOverview";
 import {
   CATS,
   CODE,
@@ -31,7 +32,8 @@ import {
   dur,
   fmt,
   longDate,
-  todayStr,
+  TYPES,
+  PLURAL,
 } from "../data/ffp";
 import {
   Btn,
@@ -40,28 +42,27 @@ import {
   Empty,
   Field,
   MachineIcon,
+  inputCls,
   Modal,
   PageHead,
   Panel,
   Segmented,
-  SelectInput,
   TextInput,
   type Route,
 } from "../components/ui";
 import { SummaryPanel, Timeline } from "../components/ShiftBits";
-import { operatorsForModel } from "../data/operators";
+import { OperatorField, useOperatorChoice } from "../components/OperatorField";
+import type { Operator } from "../data/operators";
 import { dispatchNav } from "../lib/nav";
 import { useOperatorQualifications } from "../lib/operator-qualifications";
 import {
-  Download,
-  FileText,
   GripVertical,
+  MessageSquare,
   MoreVertical,
   Play,
   Plus,
   Radio,
   Search,
-  Send,
   Square,
   Trash2,
   User,
@@ -69,9 +70,7 @@ import {
 } from "lucide-react";
 
 type MenuState = { id: string; x: number; y: number } | null;
-// undefined keeps the assignment; null explicitly clears it.
-type OperatorChange = string | null | undefined;
-const CLEAR_OPERATOR = "__clear_operator__";
+type OperatorChange = Operator | null | undefined;
 
 type TumGroup = "ready" | "delay" | "standby" | "down";
 const TUM_GROUPS: Record<TumGroup, { label: string; color: string; categories: readonly CatKey[] }> = {
@@ -87,7 +86,7 @@ const groupForCategory = (category?: CatKey): TumGroup =>
 
 export default function Dispatch({ go }: { go: (r: Route) => void }) {
   const { s, set, say } = useStore();
-  const { operators, saved: savedQualifications, status: rosterStatus, refresh: refreshRoster } = useOperatorQualifications();
+  const { refresh: refreshRoster } = useOperatorQualifications();
   const now = useTick(1000);
   const init = useMemo(
     () =>
@@ -109,6 +108,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
   const [menu, setMenu] = useState<MenuState>(null);
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [codeQ, setCodeQ] = useState("");
+  const [commentFor, setCommentFor] = useState<{ shiftKey: string; id: string; index: number } | null>(null);
   const [tumFilters, setTumFilters] = useState<Record<string, TumGroup>>({});
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -116,6 +116,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
 
   const key = sk(date, shift);
   const rec = s.shifts[key] ?? null;
+  const commentEvent = commentFor ? s.shifts[commentFor.shiftKey]?.units[commentFor.id]?.ev[commentFor.index] : undefined;
   const knownMachines = useMemo(() => new Map(
     [...s.archivedMachines, ...s.machines].map((m) => [m.id, m])
   ), [s.archivedMachines, s.machines]);
@@ -250,32 +251,42 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
     say(exc ? `${truck} → ${exc}` : `${truck} unassigned.`);
   };
 
-  const setCode = (id: string, code: number) => {
+  const setCode = (id: string, code: number, t: number) => {
     const chosen = CODE[code];
     const machine = knownMachines.get(id);
     const u = rec?.units[id];
     if (!rec || !u || !machine || !chosen ||
       !TUM_GROUPS[filterFor(id)].categories.includes(chosen.cat) || !appliesTo(chosen, machine.type)) return;
-    const last = lastEv(u);
-    if (last?.c === code) {
-      setCodeFor(null);
-      return;
+    // Record at selection time, not when the dispatcher finishes typing. Picking
+    // the current description again edits its comment without restarting the clock.
+    const changed = lastEv(u)?.c !== code;
+    if (changed) {
+      set((d) => {
+        const r = d.shifts[key];
+        const unit = r?.units[id];
+        if (!unit || lastEv(unit)?.c === code) return;
+        unit.ev.push({ t, c: code });
+        if (!unit.exc && machine.type === "Excavator") propagateDigUnit(r, id);
+      });
     }
-    set((d) => {
-      const r = d.shifts[key];
-      if (!r) return;
-      const unit = unitOf(r, id);
-      const l = lastEv(unit);
-      if (!l || l.c !== code) unit.ev.push({ t: Date.now(), c: code });
-      const dig = unit.exc
-        ? null
-        : r.units[id] && knownMachines.get(id)?.type === "Excavator";
-      if (dig) propagateDigUnit(r, id);
-    });
+    setCommentFor({ shiftKey: key, id, index: changed ? u.ev.length : u.ev.length - 1 });
     setCodeFor(null);
     setCodeQ("");
     setTumFilters((filters) => ({ ...filters, [`${key}|${id}`]: groupForCategory(chosen.cat) }));
-    say(`${id} → ${code} ${chosen.d}`);
+  };
+
+  const saveComment = (value: string) => {
+    if (!commentFor || !commentEvent) return;
+    const { shiftKey, id, index } = commentFor;
+    const comment = value.trim();
+    set((d) => {
+      const event = d.shifts[shiftKey]?.units[id]?.ev[index];
+      if (!event || event.t !== commentEvent.t || event.c !== commentEvent.c) return;
+      if (comment) event.comment = comment;
+      else delete event.comment;
+    });
+    setCommentFor(null);
+    say(`${id} → ${commentEvent.c} ${CODE[commentEvent.c].d} saved.`);
   };
 
   const openDetails = (id: string) => {
@@ -283,17 +294,9 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
     setDetailFor(id);
   };
 
-  const setDetail = (id: string, operatorId: OperatorChange, place: string, source: string) => {
+  const setDetail = (id: string, operator: OperatorChange, place: string, source: string) => {
     const machine = knownMachines.get(id);
     if (!machine || !rec?.units[id]) return;
-    const operator = operatorId && rosterStatus === "ready"
-      ? operatorsForModel(machine, operators, savedQualifications).find((o) => o.id === operatorId)
-      : undefined;
-    if (operatorId && !operator) {
-      say("That operator is not checked for this machine model.");
-      return;
-    }
-
     const t = Date.now();
     set((d) => {
       const unit = d.shifts[key]?.units[id];
@@ -301,7 +304,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
       const current = unit.op[unit.op.length - 1];
       if (operator && (current?.operatorId !== operator.id || current.n !== operator.name)) {
         unit.op.push({ t, n: operator.name, operatorId: operator.id });
-      } else if (operatorId === null && current?.n) {
+      } else if (operator === null && current?.n) {
         unit.op.push({ t, n: "" });
       }
       const places = machine.type === "Haul truck" ? unit.dump : unit.loc;
@@ -348,23 +351,8 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
       (m.id + " " + m.make + " " + m.model).toLowerCase().includes(q.trim().toLowerCase())
   );
 
-  // Count each truck once, using its latest dump input (not its dig-unit assignment or location history).
-  const haulTrucks = rec ? Object.entries(rec.units)
-    .filter(([id]) => knownMachines.get(id)?.type === "Haul truck")
-    .map(([id, unit]) => ({ id, dump: cur(unit.dump).trim() })) : [];
-  const dumpMap = new Map<string, { name: string; trucks: string[] }>();
-  for (const truck of haulTrucks) {
-    if (!truck.dump) continue;
-    const keyName = truck.dump.toLowerCase();
-    const existing = dumpMap.get(keyName);
-    if (existing) {
-      existing.trucks.push(truck.id);
-    } else {
-      dumpMap.set(keyName, { name: truck.dump, trucks: [truck.id] });
-    }
-  }
-  const dumps = [...dumpMap.values()].sort((a, b) => a.name.localeCompare(b.name));
-  const unassignedDump = haulTrucks.filter((truck) => !truck.dump).map((truck) => truck.id);
+  const overview = useMemo(() => dispatchSummary(rec?.units ?? {}, knownMachines), [rec, knownMachines]);
+  const [windowStart, windowEnd] = shiftWin(date, shift, s.dayStart);
   const codeUnit = codeFor ? { id: codeFor, m: knownMachines.get(codeFor) } : null;
   const activeTumGroup = codeUnit ? filterFor(codeUnit.id) : "ready";
   const machineForCodes = codeUnit?.m;
@@ -441,7 +429,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
         } ${isSelected ? "border-orange ring-2 ring-orange/30" : "border-line"} ${inExc ? "" : "border-l-2"}`}
         style={!inExc && cat && !isSelected ? { borderLeftColor: cat.c } : undefined}
       >
-        <div className="flex min-w-0 items-start gap-2 p-2.5">
+        <div className="flex min-w-0 flex-wrap items-start gap-2 p-2.5">
           {isTruck && inExc && isEditable ? (
             <label className="mt-1 flex cursor-pointer items-center" title="Select for bulk reassignment">
               <input
@@ -508,7 +496,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
               </button>
             )}
           </div>
-          <div className="flex min-w-0 shrink-0 flex-col items-end gap-1.5">
+          <div className="order-last flex min-w-0 basis-full items-center justify-between gap-1.5 @min-[20rem]:order-none @min-[20rem]:basis-auto @min-[20rem]:flex-col @min-[20rem]:items-end">
             <button
               type="button"
               onClick={() => openCodePicker(id)}
@@ -535,6 +523,19 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             <MoreVertical className="size-4" />
           </button>
         </div>
+        {last?.comment && (
+          <button
+            type="button"
+            onClick={() => setCommentFor({ shiftKey: key, id, index: u.ev.length - 1 })}
+            aria-label={`Edit status comment for ${id}`}
+            aria-haspopup="dialog"
+            title={last.comment}
+            className="flex w-full items-center gap-2 px-3 pb-2 text-left text-xs text-mut transition-colors hover:text-hi"
+          >
+            <MessageSquare className="size-3.5 shrink-0" />
+            <span className="truncate">{last.comment}</span>
+          </button>
+        )}
         <fieldset
           className="flex flex-nowrap items-center gap-1 overflow-hidden border-t border-line/70 px-2 py-1.5"
           onPointerDown={(e) => e.stopPropagation()}
@@ -582,7 +583,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
   return (
     <div>
       <PageHead
-        kicker="(Run the shift live)"
+        kicker={`${longDate(date)} · ${shift} · window ${clock(windowStart)}–${clock(windowEnd)}`}
         title="Dispatch board"
         right={
           <>
@@ -597,6 +598,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             />
             <input
               type="date"
+              aria-label="Dispatch date"
               value={date}
               onChange={(e) => e.target.value && setDate(e.target.value)}
               className="border border-line2 bg-card px-2 py-1.5 font-mono text-xs text-ink outline-none focus:border-hi"
@@ -610,8 +612,9 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             )}
             <Btn
               onClick={() => {
-                setDate(todayStr());
-                setShift(nowShift(s.dayStart).shift);
+                const current = nowShift(s.dayStart);
+                setDate(current.date);
+                setShift(current.shift);
               }}
             >
               Now
@@ -620,58 +623,31 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
         }
       />
 
-      {/* action bar */}
-      <div className="mb-4 flex flex-wrap items-center gap-2 border border-line bg-card p-3">
-        {!rec ? (
+      {!rec ? (
+        <Panel title="Board" right={
           <Btn variant="hi" onClick={startShift}>
             <Play className="size-3.5" /> Start shift
           </Btn>
-        ) : rec.state === "live" ? (
-          <Btn variant="danger" onClick={endShift}>
-            <Square className="size-3.5" /> End shift
-          </Btn>
-        ) : (
-          <Btn variant="hi" onClick={startShift}>
-            <Play className="size-3.5" /> Reopen shift
-          </Btn>
-        )}
-        <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
-        <Btn onClick={() => go("plan")} disabled={!rec}>
-          Edit plan
-        </Btn>
-        <Btn onClick={() => rec && exportShiftXLSX(s, rec, Date.now())} disabled={!rec}>
-          <Download className="size-3.5" /> Export Excel
-        </Btn>
-        <Btn onClick={() => rec && exportShiftPDF(s, rec, Date.now())} disabled={!rec}>
-          <FileText className="size-3.5" /> Export PDF
-        </Btn>
-        <Btn variant="hi" onClick={sendToActuals} disabled={!rec}>
-          <Send className="size-3.5" /> To Actuals
-        </Btn>
-        <span className="ml-auto font-mono text-[0.62rem] uppercase tracking-wider text-mut">
-          {rec
-            ? `${longDate(rec.date)} · ${shift === "day" ? "Day" : "Night"} · window ${clock(
-                shiftWin(rec.date, rec.shift, s.dayStart)[0]
-              )}–${clock(shiftWin(rec.date, rec.shift, s.dayStart)[1])}`
-            : "start the shift to open the board"}
-        </span>
-      </div>
-
-      {!rec ? (
-        <Panel title="Board">
+        }>
           <Empty
             title="No shift open for this date"
             hint={`Start the ${shift} shift of ${dl(date)} to drag machines onto the board, assign haul trucks to excavators and record status codes live.`}
-            action={
-              <Btn variant="hi" onClick={startShift}>
-                <Play className="size-3.5" /> Start shift
-              </Btn>
-            }
           />
         </Panel>
       ) : (
         <>
-          <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
+          <DispatchOverview summary={overview}>
+            {rec.state === "live" ? (
+              <Btn variant="danger" onClick={endShift}>
+                <Square className="size-3.5" /> End shift
+              </Btn>
+            ) : (
+              <Btn variant="hi" onClick={startShift}>
+                <Play className="size-3.5" /> Reopen shift
+              </Btn>
+            )}
+          </DispatchOverview>
+          <div className="grid gap-4 lg:grid-cols-[clamp(16.5rem,20%,19rem)_minmax(0,1fr)]">
             {/* tray */}
             <Panel
               title="Machine tray"
@@ -690,14 +666,14 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
               </div>
               <div className="max-h-[540px] space-y-3 overflow-y-auto pr-1">
                 {tray.length ? (
-                  ["Haul truck", "Excavator", "Dozer", "Grader", "Drill", "Aux", "Other"]
+                  TYPES
                     .map((t) => ({ t, list: tray.filter((m) => m.type === t) }))
                     .filter((g) => g.list.length)
                     .map((g) => (
                       <div key={g.t}>
                         <div className="mb-1.5 flex items-center justify-between">
                           <span className="font-mono text-[0.6rem] uppercase tracking-wider text-mut">
-                            {g.t}s
+                            {PLURAL[g.t]}
                           </span>
                           <span className="font-mono text-[0.6rem] text-mut">{g.list.length}</span>
                         </div>
@@ -809,7 +785,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
                   }`}
                 >
                   {digUnits.length > 0 && (
-                    <div className="grid gap-3 xl:grid-cols-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,21.5rem),1fr))] gap-3">
                     {digUnits.map((excId) => {
                       const trucks = Object.keys(rec.units).filter((id) => rec.units[id].exc === excId);
                       const hauling = trucks.filter((t) => {
@@ -893,7 +869,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
                     Dozers, graders, drills, auxiliary equipment and trucks not assigned to an excavator.
                   </p>
                   {onBoard.length ? (
-                    <div className="grid gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-2.5">
                       {onBoard.map((id) => renderCard(id))}
                     </div>
                   ) : (
@@ -903,47 +879,6 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
                   )}
                 </Panel>
               </div>
-
-              <Panel
-                title="Dump assignments"
-                right={<Chip>{haulTrucks.length - unassignedDump.length} / {haulTrucks.length} trucks assigned</Chip>}
-              >
-                <p className="mb-3 text-sm text-mut">
-                  Dumps entered on haul trucks for this shift, including trucks assigned to excavators.
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-                  {dumps.map(({ name, trucks }) => (
-                    <div key={name} role="group" aria-label={`${name} dump assignments`} className="rounded-lg border border-line bg-tint/50 px-3 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <b className="truncate text-xs text-ink">{name}</b>
-                        <Chip tone="sb" className="shrink-0">
-                          {trucks.length} {trucks.length === 1 ? "truck" : "trucks"}
-                        </Chip>
-                      </div>
-                      <p className="mt-1 truncate font-mono text-[0.6rem] text-mut" title={trucks.join(", ")}>
-                        {trucks.join(", ")}
-                      </p>
-                    </div>
-                  ))}
-                  {!dumps.length && (
-                    <div className="rounded-lg border border-dashed border-line2 px-3 py-2.5">
-                      <b className="block text-xs text-mut">No dumps entered yet</b>
-                      <p className="mt-1 font-mono text-[0.6rem] text-mut">
-                        Open a haul truck and type a dump location to track it here.
-                      </p>
-                    </div>
-                  )}
-                  <div role="group" aria-label="Trucks without a dump" className="rounded-lg border border-line bg-tint/50 px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <b className="text-xs text-mut">No dump set</b>
-                      <Chip className="shrink-0">{unassignedDump.length} {unassignedDump.length === 1 ? "truck" : "trucks"}</Chip>
-                    </div>
-                    <p className="mt-1 truncate font-mono text-[0.6rem] text-mut" title={unassignedDump.join(", ")}>
-                      {unassignedDump.length ? unassignedDump.join(", ") : "All trucks assigned"}
-                    </p>
-                  </div>
-                </div>
-              </Panel>
             </div>
           </div>
 
@@ -1064,7 +999,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
           <p className="font-mono text-[0.67rem] text-ink">
             Showing <span className="font-bold" style={{ color: TUM_GROUPS[activeTumGroup].color }}>{TUM_GROUPS[activeTumGroup].label}</span> TUM codes for this machine.
           </p>
-          <p className="mt-1 text-xs text-mut">The colour only filters the list; select a description to record a new status.</p>
+          <p className="mt-1 text-xs text-mut">Select a description to record the status, then add an optional comment.</p>
         </div>
         <div className="p-3">
           {TUM_GROUPS[activeTumGroup].categories.map((cat) => {
@@ -1084,7 +1019,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
                     <button
                       key={entry.code}
                       type="button"
-                      onClick={() => codeUnit && setCode(codeUnit.id, entry.code)}
+                      onClick={() => codeUnit && setCode(codeUnit.id, entry.code, Date.now())}
                       aria-label={`Set ${entry.code} ${entry.d} for ${codeUnit?.id ?? "machine"}`}
                       className="flex items-center gap-2 border border-line bg-tint px-2.5 py-2 text-left transition-colors hover:border-hi"
                     >
@@ -1106,19 +1041,57 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
         </div>
       </Modal>
 
+      {commentFor && commentEvent && (
+        <Modal open onClose={() => setCommentFor(null)} title={`${commentFor.id} — status comment`}>
+          <form
+            className="space-y-4 p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveComment(String(new FormData(e.currentTarget).get("comment") ?? ""));
+            }}
+          >
+            <div>
+              <p className="flex items-center gap-2 text-sm font-bold">
+                <CodeDot cat={CODE[commentEvent.c].cat} />
+                <span className="font-mono">{commentEvent.c}</span> {CODE[commentEvent.c].d}
+              </p>
+              <p className="mt-1 text-xs text-mut">
+                {CATS[CODE[commentEvent.c].cat].n} recorded at {clock(commentEvent.t)}. Comments appear in the equipment log.
+              </p>
+            </div>
+            <Field label="Comment (optional)">
+              <textarea
+                autoFocus
+                name="comment"
+                rows={3}
+                className={`${inputCls} resize-y`}
+                placeholder="Add a comment…"
+                defaultValue={commentEvent.comment ?? ""}
+              />
+            </Field>
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <Btn variant="ghost" type="button" onClick={() => setCommentFor(null)}>
+                {commentEvent.comment ? "Cancel" : "Skip"}
+              </Btn>
+              <Btn variant="hi" type="submit">Save comment</Btn>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* ---------------- operator / location ---------------- */}
       {detailMachine && detailUnit && (
         <DetailModal
           key={`${key}/${detailMachine.id}`}
           machine={detailMachine}
           unit={detailUnit}
-          dumpCounts={Object.fromEntries(dumps.map(({ name, trucks }) => [name, trucks.length]))}
+          dumpCounts={Object.fromEntries(overview.dumps.map(({ name, trucks }) => [name, trucks.length]))}
           workAreas={[...new Set([
             ...(rec ? Object.values(rec.units).map((unit) => cur(unit.loc)).filter(Boolean) : []),
             ...WORK_AREAS,
           ])].sort()}
           onClose={() => setDetailFor(null)}
-          onSave={(operatorId, place, source) => setDetail(detailMachine.id, operatorId, place, source)}
+          onSave={(operator, place, source) => setDetail(detailMachine.id, operator, place, source)}
           onManage={() => {
             dispatchNav.date = date;
             dispatchNav.shift = shift;
@@ -1144,25 +1117,18 @@ function DetailModal({
   dumpCounts: Record<string, number>;
   workAreas: string[];
   onClose: () => void;
-  onSave: (operatorId: OperatorChange, place: string, source: string) => void;
+  onSave: (operator: OperatorChange, place: string, source: string) => void;
   onManage: () => void;
 }) {
-  const { operators, saved, status, refresh } = useOperatorQualifications();
-  const eligible = useMemo(() => operatorsForModel(machine, operators, saved), [machine, operators, saved]);
+  const choice = useOperatorChoice(machine);
   const isTruck = machine.type === "Haul truck";
   const isDigUnit = machine.type === "Excavator";
   const options = isTruck
     ? [...new Set([...Object.keys(dumpCounts), ...DUMP_LOCATIONS])]
     : WORK_AREAS;
   const current = cur(unit.op);
-  const [choice, setChoice] = useState("");
   const [place, setPlace] = useState(() => cur(isTruck ? unit.dump : unit.loc));
   const [source, setSource] = useState(() => cur(unit.source ?? []));
-  const canChoose = status === "ready" && eligible.length > 0;
-  const invalidChoice = Boolean(choice && choice !== CLEAR_OPERATOR &&
-    (status !== "ready" || !eligible.some((o) => o.id === choice)));
-  const placeholder = current ? "Keep current operator" : status === "loading" ? "Loading operators…" :
-    status === "error" ? "Operator list unavailable" : canChoose ? "Choose an operator…" : "No qualified operators";
   const listId = `place-options-${machine.id}`;
   const sourceListId = `source-options-${machine.id}`;
 
@@ -1172,50 +1138,15 @@ function DetailModal({
         className="space-y-4 p-4"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!invalidChoice) onSave(choice === CLEAR_OPERATOR ? null : choice || undefined, place, source);
+          if (!choice.invalid) onSave(choice.operator, place, source);
         }}
       >
-        <div className="space-y-2">
-          {current && <p className="text-sm text-mut">Current operator: <b className="text-ink">{current}</b></p>}
-          <Field label="Operator">
-            <SelectInput
-              autoFocus={canChoose || Boolean(current)}
-              disabled={!canChoose && !current}
-              value={invalidChoice ? "" : choice}
-              onChange={(e) => setChoice(e.target.value)}
-            >
-              <option value="">{placeholder}</option>
-              {canChoose && eligible.map((operator) => (
-                <option key={operator.id} value={operator.id}>
-                  {operator.name}{operator.crew ? ` · Crew ${operator.crew}` : ""}
-                </option>
-              ))}
-              {current && <option value={CLEAR_OPERATOR}>Clear operator</option>}
-            </SelectInput>
-          </Field>
-          {status === "loading" && <p role="status" className="text-xs text-mut">Checking the operator roster…</p>}
-          {status === "ready" && (
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-mut">
-              <p>
-                {canChoose ? "Showing operators checked for" : "No operators are checked for"} {machine.make} {machine.model}.
-              </p>
-              <button type="button" onClick={onManage} className="font-semibold text-hi hover:underline">
-                Manage qualifications
-              </button>
-            </div>
-          )}
-          {status === "error" && (
-            <div className="flex flex-wrap items-baseline gap-2 text-xs text-mut">
-              <p role="alert">Couldn’t load operator qualifications.</p>
-              <button type="button" onClick={refresh} className="font-semibold text-hi hover:underline">Retry</button>
-            </div>
-          )}
-        </div>
+        <OperatorField choice={choice} current={current} onManage={onManage} />
         <Field
           label={isTruck ? "Dump location" : "Work location"}
           hint={
             isTruck
-              ? "Type a dump name — it will appear in the Dump assignments card with its truck count. Leave blank to clear."
+              ? "Type a dump name — it will appear in Dump assignments at the top of the board. Leave blank to clear."
               : "Where this machine works."
           }
         >
@@ -1223,7 +1154,7 @@ function DetailModal({
             <>
               <TextInput
                 aria-label="Dump location"
-                autoFocus={!canChoose && !current}
+                autoFocus={!choice.eligible.length && !current}
                 list={listId}
                 value={place}
                 onChange={(e) => setPlace(e.target.value)}
@@ -1243,7 +1174,7 @@ function DetailModal({
             <>
               <TextInput
                 aria-label="Work location"
-                autoFocus={!canChoose && !current}
+                autoFocus={!choice.eligible.length && !current}
                 list={listId}
                 value={place}
                 onChange={(e) => setPlace(e.target.value)}
@@ -1281,7 +1212,7 @@ function DetailModal({
         )}
         <div className="flex justify-end gap-2 border-t border-line pt-3">
           <Btn type="button" variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn type="submit" variant="hi" disabled={invalidChoice}>Save</Btn>
+          <Btn type="submit" variant="hi" disabled={choice.invalid}>Save</Btn>
         </div>
       </form>
     </Modal>
