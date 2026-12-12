@@ -6,21 +6,21 @@ export const metadata: Metadata = {
   title: "Fleet Management System",
   description:
     "Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. Fuel plan, live dispatch board, actuals, equipment reports, TUM status codes and burn rates.",
-  manifest: "/manifest.webmanifest",
+  manifest: "/manifest.webmanifest?v=3",
   applicationName: "FMS",
   appleWebApp: { capable: true, title: "FMS", statusBarStyle: "black-translucent" },
   icons: {
     icon: [
-      { url: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512.png?v=2", sizes: "512x512", type: "image/png" },
+      { url: "/icons/icon-192.png?v=3", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png?v=3", sizes: "512x512", type: "image/png" },
     ],
-    apple: [{ url: "/apple-touch-icon.png?v=2", sizes: "180x180", type: "image/png" }],
-    shortcut: "/favicon.png?v=2",
+    apple: [{ url: "/apple-touch-icon.png?v=3", sizes: "180x180", type: "image/png" }],
+    shortcut: "/favicon.png?v=3",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0b09",
+  themeColor: "#111214",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

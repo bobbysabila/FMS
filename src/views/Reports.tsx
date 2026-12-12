@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   nowShift,
   printReport,
@@ -44,7 +44,7 @@ import {
 } from "../components/ui";
 import { SummaryPanel, Timeline } from "../components/ShiftBits";
 import Actuals from "./Actuals";
-import { useOperatorQualifications } from "../lib/operator-qualifications";
+import { ActivityComments, ReportOperators } from "../components/EquipmentLog";
 import { changeReportTab, visibleReportTabs } from "../lib/report-tabs";
 import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, RotateCcw, Trash2, X } from "lucide-react";
 
@@ -107,7 +107,6 @@ export default function Reports({
 }) {
   const { s, set, say } = useStore();
   const now = useTick(1000);
-  const { operators } = useOperatorQualifications();
 
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(initialTab);
   const [date, setDate] = useState(() => s.adate || todayStr());
@@ -272,13 +271,21 @@ export default function Reports({
   }, [rows]);
 
   /* ---- persistence helpers ---- */
-  const saveLog = (nextRows: ReportRow[], nextSources: ReportSourceRow[]) => {
+  // An operator or comment edit must not snapshot the live grid or source rows.
+  const editLog = useCallback((edit: (log: ReportLog) => void) => {
     set((d) => {
-      const reports = { ...(d.reports ?? {}) };
-      reports[reportKey] = { ...(reports[reportKey] ?? {}), rows: nextRows, sources: nextSources };
-      d.reports = reports;
+      d.reports ??= {};
+      const log = d.reports[reportKey] ??= {};
+      edit(log);
     });
-  };
+  }, [reportKey, set]);
+
+  const saveLog = useCallback((nextRows: ReportRow[], nextSources: ReportSourceRow[]) => {
+    editLog((log) => {
+      log.rows = nextRows;
+      log.sources = nextSources;
+    });
+  }, [editLog]);
 
   const addRow = () => {
     const next = [...rows, { id: `r-${Date.now()}`, group: "OT", code: 100, cells: Array(SLOTS).fill(false) }];
@@ -313,7 +320,10 @@ export default function Reports({
   };
 
   const deleteRow = (rowId: string) => {
-    saveLog(rows.filter((r) => r.id !== rowId), sourceRows);
+    editLog((log) => {
+      log.rows = rows.filter((r) => r.id !== rowId);
+      if (log.activityComments) delete log.activityComments[rowId];
+    });
     say("Activity row removed.");
   };
 
@@ -347,11 +357,6 @@ export default function Reports({
   const [dragPreview, setDragPreview] = useState<{ id: string; cells: boolean[] } | null>(null);
   const dragRef = useRef<DragState | null>(null);
   const previewRef = useRef<{ id: string; cells: boolean[] } | null>(null);
-  const rowsRef = useRef(rows);
-  const sourceRowsRef = useRef(sourceRows);
-  rowsRef.current = rows;
-  sourceRowsRef.current = sourceRows;
-
   const paintedCells = (d: DragState, end: number) => {
     const lo = Math.min(d.start, end);
     const hi = Math.max(d.start, end);
@@ -380,13 +385,11 @@ export default function Reports({
     const finish = () => {
       const d = dragRef.current;
       const preview = previewRef.current;
-      const curRows = rowsRef.current;
-      const curSources = sourceRowsRef.current;
       if (d && preview) {
         if (d.kind === "row") {
-          saveLog(curRows.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)), curSources);
+          saveLog(rows.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)), sourceRows);
         } else {
-          saveLog(curRows, curSources.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)));
+          saveLog(rows, sourceRows.map((r) => (r.id === d.id ? { ...r, cells: preview.cells } : r)));
         }
       }
       dragRef.current = null;
@@ -400,43 +403,10 @@ export default function Reports({
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag]);
+  }, [drag, rows, sourceRows, saveLog]);
 
   const cellsFor = (id: string, cells: boolean[]) =>
     dragPreview && dragPreview.id === id ? dragPreview.cells : cells;
-
-  /* ---- operators on this machine during the shift (supports swaps) ---- */
-  const operatorEntries = useMemo(() => {
-    const stamps = unit?.op ?? [];
-    const end = rec?.end ?? derived?.we ?? Date.now();
-    const entries: { key: string; name: string; id: string; crew: string; from: number; to: number }[] = [];
-    stamps.forEach((stamp, i) => {
-      if (!stamp.n) return;
-      const roster = stamp.operatorId
-        ? operators.find((o) => o.id === stamp.operatorId)
-        : operators.find((o) => o.name.toLowerCase() === stamp.n.toLowerCase());
-      entries.push({
-        key: `${stamp.t}-${i}`,
-        name: stamp.n,
-        id: roster?.idNumber ?? "—",
-        crew: roster?.crew ? `Crew ${roster.crew}` : "—",
-        from: stamp.t,
-        to: stamps[i + 1]?.t ?? end,
-      });
-    });
-    if (!entries.length && report?.header?.operatorName) {
-      entries.push({
-        key: "legacy",
-        name: report.header.operatorName,
-        id: report.header.operatorId ?? "—",
-        crew: report.header.crew ? `Crew ${report.header.crew}` : "—",
-        from: derived?.ws ?? 0,
-        to: end,
-      });
-    }
-    return entries;
-  }, [unit, operators, rec, derived, report]);
 
   const readings = s.act[date]?.readings?.[shift]?.[selectedId];
   const machineHours =
@@ -650,30 +620,23 @@ export default function Reports({
           >
             <div className="mb-3">
               <FieldLabel>Operators</FieldLabel>
-              {operatorEntries.length ? (
-                <ul className="space-y-1.5">
-                  {operatorEntries.map((entry) => (
-                    <li
-                      key={entry.key}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-line bg-tint px-3 py-2"
-                    >
-                      <b className="font-sans text-sm text-ink">{entry.name}</b>
-                      <span className="font-mono text-[0.65rem] text-mut">ID {entry.id}</span>
-                      <span className="font-mono text-[0.65rem] text-mut">{entry.crew}</span>
-                      <span className="ml-auto font-mono text-[0.65rem] tabular-nums text-mut">
-                        {clock(entry.from)}–{clock(entry.to)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="rounded border border-line bg-tint px-3 py-2 text-sm text-mut">
-                  Not set — assign operators in Dispatch.
-                </p>
-              )}
-              {operatorEntries.length > 1 && (
-                <p className="mt-1 text-[0.65rem] text-mut">Operator swaps during the shift are listed in order.</p>
-              )}
+              <ReportOperators
+                key={reportKey}
+                machine={machine}
+                stamps={unit?.op ?? []}
+                report={report}
+                start={derived.ws}
+                end={rec?.end ?? derived.we}
+                onChange={(key, operator) => {
+                  editLog((log) => {
+                    log.operatorOverrides ??= {};
+                    if (operator === undefined) delete log.operatorOverrides[key];
+                    else log.operatorOverrides[key] = operator;
+                  });
+                  say(`${machine.id} equipment log operator updated.`);
+                }}
+                onManage={() => go("operators")}
+              />
             </div>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-5">
               <div>
@@ -717,13 +680,13 @@ export default function Reports({
               <Readout label="Window" value={`${clock(derived.ws)}–${clock(derived.we)}`} />
             </div>
             <p className="mt-3 font-mono text-[0.62rem] leading-relaxed text-mut">
-              Activity and source rows are editable and saved for this machine on this shift.
-              SMU readings update Fuel usage (estimate). Operators and status codes come from this shift&apos;s dispatch history.
+              Operator edits, activity rows, sources and comments are saved for this machine and shift.
+              SMU readings update Fuel usage (estimate).
             </p>
           </Panel>
 
           {/* ---- 15 minute grid ---- */}
-          <Panel title="Time grid" right={<Chip>{rows.length} activities</Chip>} bodyClass="p-0">
+          <Panel title="Time grid" right={<Chip>{rows.length} {rows.length === 1 ? "activity" : "activities"}</Chip>} bodyClass="p-0">
             <div
               role="region"
               aria-label="Equipment log time grid"
@@ -980,6 +943,18 @@ export default function Reports({
               <span className="ml-auto">Each cell = 15 minutes · total {fmt(rows.reduce((a, r) => a + r.cells.filter(Boolean).length * 0.25, 0), 2)} hrs logged</span>
             </div>
           </Panel>
+
+          <ActivityComments
+            key={reportKey}
+            rows={rows}
+            events={unit?.ev ?? []}
+            comments={report?.activityComments}
+            onChange={(rowId, text) => editLog((log) => {
+              log.activityComments ??= {};
+              if (text) log.activityComments[rowId] = text;
+              else delete log.activityComments[rowId];
+            })}
+          />
           </div>
           )}
         </div>

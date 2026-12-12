@@ -235,8 +235,8 @@ function Shell() {
       </header>
 
       {/* ---- content ---- */}
-      <main className={`px-4 py-6 lg:pr-8 lg:py-8 ${collapsed ? "lg:pl-20" : "lg:pl-60"}`}>
-        <div className="mx-auto max-w-[1440px]">
+      <main className={`min-w-0 px-4 py-6 lg:py-8 motion-safe:transition-[padding-left] motion-safe:duration-200 ${collapsed ? "lg:pl-20" : "lg:pl-60"}`}>
+        <div className="w-full min-w-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={route}

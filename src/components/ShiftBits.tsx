@@ -51,7 +51,7 @@ export function Timeline({ rec, now }: { rec: ShiftRec; now: number }) {
           <div className="space-y-1">
             {model.units.map((u) => {
               const ev = rec.units[u.id].ev;
-              const segs: { left: number; width: number; c: number; cat: string }[] = [];
+              const segs: { left: number; width: number; c: number; cat: CatKey; comment?: string }[] = [];
               ev.forEach((e, i) => {
                 const t0 = Math.max(e.t, ws);
                 const t1 = Math.min(i + 1 < ev.length ? ev[i + 1].t : end, end);
@@ -63,6 +63,7 @@ export function Timeline({ rec, now }: { rec: ShiftRec; now: number }) {
                   width: ((t1 - t0) / span) * 100,
                   c: e.c,
                   cat: code.cat,
+                  comment: e.comment,
                 });
               });
               return (
@@ -75,12 +76,12 @@ export function Timeline({ rec, now }: { rec: ShiftRec; now: number }) {
                     {segs.map((sg, i) => (
                       <div
                         key={i}
-                        title={`${sg.c} ${CODE[sg.c].d} · ${dur(((sg.width / 100) * span) / 1)}`}
+                        title={`${sg.c} ${CODE[sg.c].d} · ${dur((sg.width / 100) * span)}${sg.comment ? `\n${sg.comment}` : ""}`}
                         className="absolute inset-y-0 border-r border-bg/50"
                         style={{
                           left: `${sg.left}%`,
                           width: `${sg.width}%`,
-                          background: CATS[sg.cat as keyof typeof CATS].c,
+                          background: CATS[sg.cat].c,
                           opacity: 0.92,
                         }}
                       >
@@ -213,7 +214,7 @@ export function SummaryPanel({
         </table>
       </div>
 
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-mono text-[0.65rem] uppercase tracking-[0.18em] text-mut">
           Top delays and losses
         </h3>

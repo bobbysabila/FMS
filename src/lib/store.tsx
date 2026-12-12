@@ -25,7 +25,9 @@ import {
   ymd,
 } from "../data/ffp";
 import { seedMachines, type FleetRegistry, type Machine, type Priority } from "../data/machines";
+import type { Operator } from "../data/operators";
 import { useFleetRegistry } from "./fleet-registry";
+import { staticPages } from "./api";
 
 export type { Machine, MStatus, Priority } from "../data/machines";
 
@@ -42,7 +44,7 @@ export type PlanDay = {
   hours: Record<string, { day: number; night: number }>;
 };
 
-export type Ev = { t: number; c: number };
+export type Ev = { t: number; c: number; comment?: string };
 export type Stamp = { t: number; n: string };
 export type OperatorStamp = Stamp & { operatorId?: string };
 
@@ -105,6 +107,10 @@ export type ReportLog = {
   header?: ReportHeader;
   rows?: ReportRow[];
   sources?: ReportSourceRow[];
+  /** Corrections apply to one operator interval, not to the underlying Dispatch history. */
+  operatorOverrides?: Record<string, Operator | null>;
+  /** Keyed by row ID so duplicate codes can have different notes. */
+  activityComments?: Record<string, string>;
 };
 
 export type State = FleetRegistry & {
@@ -763,7 +769,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const needsSync = useRef(false);
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState(staticPages);
   const applyFleet = useCallback((update: (fleet: FleetRegistry) => FleetRegistry) => {
     setS((prev) => ({ ...prev, ...update({ machines: prev.machines, archivedMachines: prev.archivedMachines }) }));
   }, []);
@@ -792,6 +798,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // The fleet registry is loaded separately; an older shift snapshot must not overwrite it.
   useEffect(() => {
+    if (staticPages) return;
     const controller = new AbortController();
     async function hydrate() {
       try {
@@ -821,7 +828,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(KEY, JSON.stringify(s));
     } catch { /* Storage full or blocked. */ }
-    if (!needsSync.current) return;
+    if (staticPages || !needsSync.current) return;
     const timerId = window.setTimeout(() => {
       needsSync.current = false;
       fetch("/api/state", {
