@@ -44,6 +44,7 @@ import {
 } from "../components/ui";
 import { SummaryPanel, Timeline } from "../components/ShiftBits";
 import Actuals from "./Actuals";
+import AdhocMonthly from "../components/AdhocMonthly";
 import { ActivityComments, ReportOperators } from "../components/EquipmentLog";
 import { changeReportTab, visibleReportTabs } from "../lib/report-tabs";
 import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, RotateCcw, Trash2, X } from "lucide-react";
@@ -74,6 +75,7 @@ function codesForGroup(group: (typeof GROUPS)[number], type: MType) {
 
 const TABS = [
   { id: "log", label: "Equipment log" },
+  { id: "adhoc", label: "Adhoc (Monthly)" },
   { id: "fuel", label: "Fuel usage (estimate)" },
   { id: "summary", label: "Shift summary" },
 ] as const;
@@ -110,6 +112,7 @@ export default function Reports({
 
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(initialTab);
   const [date, setDate] = useState(() => s.adate || todayStr());
+  const [adhocMonth, setAdhocMonth] = useState(() => (s.adate || todayStr()).slice(0, 7));
   const [shift, setShift] = useState<ShiftKey>(() => nowShift(s.dayStart).shift);
   const [unitId, setUnitId] = useState("");
   const [showTabPicker, setShowTabPicker] = useState(false);
@@ -144,6 +147,12 @@ export default function Reports({
   const machine = machinesById.get(selectedId);
   const reportKey = `${date}|${shift}|${selectedId}`;
   const report: ReportLog | undefined = s.reports?.[reportKey];
+
+  const moveAdhocMonth = (amount: number) => setAdhocMonth((current) => {
+    const [year, monthNumber] = current.split("-").map(Number);
+    const next = new Date(year, monthNumber - 1 + amount, 1);
+    return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
+  });
 
   const closeTabPicker = () => { setShowTabPicker(false); setTabToAdd(""); };
   const addTab = (id: string) => {
@@ -453,42 +462,76 @@ export default function Reports({
         title="Reports"
         right={
           <>
-            <button
-              onClick={() => setDate((d) => addDays(d, -1))}
-              className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
-              aria-label="Previous day"
-            >
-              <ChevronLeft className="size-4" />
-            </button>
-            <label className="flex items-center gap-2 border border-line2 bg-card px-3 py-1.5">
-              <Calendar className="size-3.5 text-mut" />
-              <input
-                type="date"
-                aria-label="Report date"
-                value={date}
-                onChange={(e) => e.target.value && setDate(e.target.value)}
-                className="bg-transparent font-mono text-xs text-ink outline-none"
-              />
-            </label>
-            <button
-              onClick={() => setDate((d) => addDays(d, 1))}
-              className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
-              aria-label="Next day"
-            >
-              <ChevronRight className="size-4" />
-            </button>
-            <Segmented<ShiftKey>
-              size="sm"
-              value={shift}
-              onChange={setShift}
-              options={[
-                { value: "day", label: "Day" },
-                { value: "night", label: "Night" },
-              ]}
-            />
-            <Btn variant="ghost" onClick={() => setDate(todayStr())} disabled={date === todayStr()}>
-              Today
-            </Btn>
+            {tab === "adhoc" ? (
+              <>
+                <button
+                  onClick={() => moveAdhocMonth(-1)}
+                  className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <label className="flex items-center gap-2 border border-line2 bg-card px-3 py-1.5">
+                  <Calendar className="size-3.5 text-mut" />
+                  <input
+                    type="month"
+                    aria-label="Adhoc report month"
+                    value={adhocMonth}
+                    onChange={(e) => e.target.value && setAdhocMonth(e.target.value)}
+                    className="bg-transparent font-mono text-xs text-ink outline-none"
+                  />
+                </label>
+                <button
+                  onClick={() => moveAdhocMonth(1)}
+                  className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
+                  aria-label="Next month"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+                <Btn variant="ghost" onClick={() => setAdhocMonth(todayStr().slice(0, 7))} disabled={adhocMonth === todayStr().slice(0, 7)}>
+                  This month
+                </Btn>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => setDate((d) => addDays(d, -1))}
+                  className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
+                  aria-label="Previous day"
+                >
+                  <ChevronLeft className="size-4" />
+                </button>
+                <label className="flex items-center gap-2 border border-line2 bg-card px-3 py-1.5">
+                  <Calendar className="size-3.5 text-mut" />
+                  <input
+                    type="date"
+                    aria-label="Report date"
+                    value={date}
+                    onChange={(e) => e.target.value && setDate(e.target.value)}
+                    className="bg-transparent font-mono text-xs text-ink outline-none"
+                  />
+                </label>
+                <button
+                  onClick={() => setDate((d) => addDays(d, 1))}
+                  className="border border-line2 p-2 text-mut transition-colors hover:border-hi hover:text-hi"
+                  aria-label="Next day"
+                >
+                  <ChevronRight className="size-4" />
+                </button>
+                <Segmented<ShiftKey>
+                  size="sm"
+                  value={shift}
+                  onChange={setShift}
+                  options={[
+                    { value: "day", label: "Day" },
+                    { value: "night", label: "Night" },
+                  ]}
+                />
+                <Btn variant="ghost" onClick={() => setDate(todayStr())} disabled={date === todayStr()}>
+                  Today
+                </Btn>
+              </>
+            )}
             <Btn onClick={printReport}>
               <Printer className="size-3.5" /> Print
             </Btn>
@@ -512,7 +555,9 @@ export default function Reports({
         ))}
       </div>
 
-      {tab === "fuel" ? (
+      {tab === "adhoc" ? (
+        <AdhocMonthly month={adhocMonth} />
+      ) : tab === "fuel" ? (
         <Actuals embedded date={date} onDateChange={setDate} />
       ) : tab === "summary" ? (
         rec ? (
