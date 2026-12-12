@@ -113,11 +113,29 @@ export type ReportLog = {
   activityComments?: Record<string, string>;
 };
 
+/** Manual fields for one asset, date, and shift in the Adhoc (Monthly) register. */
+export type AdhocMonthlyEntry = {
+  startHours?: number;
+  finishHours?: number;
+  readyHours?: number;
+  standbyConservationHours?: number;
+  hoursAvailable?: number;
+  hoursUnavailable?: number;
+  tons?: number;
+  operator?: string;
+  location?: string;
+  department?: string;
+  comments?: string;
+  load?: string;
+};
+
 export type State = FleetRegistry & {
   plans: Record<string, PlanDay>;
   shifts: Record<string, ShiftRec>;
   act: Act;
   reports?: Record<string, ReportLog>;
+  /** Keyed by YYYY-MM-DD|asset ID|day-or-night shift. */
+  adhocMonthly?: Record<string, AdhocMonthlyEntry>;
   /** Tab visibility is independent of machine records, dispatch and report contents. */
   reportTabs?: Record<string, import("./report-tabs").ReportTabPreferences>;
   theme: "dark" | "light";
