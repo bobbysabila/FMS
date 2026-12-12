@@ -109,6 +109,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
   const [codeFor, setCodeFor] = useState<string | null>(null);
   const [codeQ, setCodeQ] = useState("");
   const [commentFor, setCommentFor] = useState<{ shiftKey: string; id: string; index: number } | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
   const [tumFilters, setTumFilters] = useState<Record<string, TumGroup>>({});
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -257,9 +258,10 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
     const u = rec?.units[id];
     if (!rec || !u || !machine || !chosen ||
       !TUM_GROUPS[filterFor(id)].categories.includes(chosen.cat) || !appliesTo(chosen, machine.type)) return;
-    // Record at selection time, not when the dispatcher finishes typing. Picking
-    // the current description again edits its comment without restarting the clock.
+    // Record at selection time. Picking the current description again leaves its
+    // clock untouched; comments are added or edited inline on the machine card.
     const changed = lastEv(u)?.c !== code;
+    if (commentFor?.shiftKey === key && commentFor.id === id) saveComment();
     if (changed) {
       set((d) => {
         const r = d.shifts[key];
@@ -269,24 +271,39 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
         if (!unit.exc && machine.type === "Excavator") propagateDigUnit(r, id);
       });
     }
-    setCommentFor({ shiftKey: key, id, index: changed ? u.ev.length : u.ev.length - 1 });
     setCodeFor(null);
     setCodeQ("");
     setTumFilters((filters) => ({ ...filters, [`${key}|${id}`]: groupForCategory(chosen.cat) }));
   };
 
-  const saveComment = (value: string) => {
+  const closeCommentEditor = () => {
+    setCommentFor(null);
+    setCommentDraft("");
+  };
+
+  const editComment = (id: string, index: number) => {
+    const event = rec?.units[id]?.ev[index];
+    if (!event) return;
+    if (commentFor && (commentFor.shiftKey !== key || commentFor.id !== id || commentFor.index !== index)) saveComment();
+    setCommentFor({ shiftKey: key, id, index });
+    setCommentDraft(event.comment ?? "");
+  };
+
+  const saveComment = () => {
     if (!commentFor || !commentEvent) return;
     const { shiftKey, id, index } = commentFor;
-    const comment = value.trim();
+    const comment = commentDraft.trim();
+    const eventCode = commentEvent.c;
     set((d) => {
       const event = d.shifts[shiftKey]?.units[id]?.ev[index];
-      if (!event || event.t !== commentEvent.t || event.c !== commentEvent.c) return;
+      if (!event || event.t !== commentEvent.t || event.c !== eventCode) return;
       if (comment) event.comment = comment;
       else delete event.comment;
     });
-    setCommentFor(null);
-    say(`${id} → ${commentEvent.c} ${CODE[commentEvent.c].d} saved.`);
+    closeCommentEditor();
+    say(comment
+      ? `${id} → ${eventCode} ${CODE[eventCode].d} comment saved.`
+      : `${id} → ${eventCode} ${CODE[eventCode].d} comment cleared.`);
   };
 
   const openDetails = (id: string) => {
@@ -523,17 +540,51 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             <MoreVertical className="size-4" />
           </button>
         </div>
-        {last?.comment && (
+        {commentFor?.shiftKey === key && commentFor.id === id && commentFor.index === u.ev.length - 1 ? (
+          <form
+            className="px-3 pb-2"
+            onSubmit={(e) => { e.preventDefault(); saveComment(); }}
+            onDragStart={(e) => e.preventDefault()}
+          >
+            <div className="flex items-start gap-2">
+              <MessageSquare aria-hidden className="mt-2 size-3.5 shrink-0 text-mut" />
+              <div className="min-w-0 flex-1">
+                <textarea
+                  autoFocus
+                  aria-label={`Status comment for ${id}`}
+                  rows={1}
+                  value={commentDraft}
+                  onChange={(e) => setCommentDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") { e.preventDefault(); closeCommentEditor(); }
+                  }}
+                  placeholder="Add a comment…"
+                  className={`${inputCls} min-h-9 resize-y !px-3 !py-2 text-xs [field-sizing:content]`}
+                />
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[0.58rem] text-mut">Also appears in the equipment log</span>
+                  <div className="flex items-center gap-1">
+                    <Btn type="button" variant="ghost" onClick={closeCommentEditor} className="!px-3 !py-1.5 text-xs">
+                      Cancel
+                    </Btn>
+                    <Btn type="submit" variant="hi" className="!px-3 !py-1.5 text-xs">
+                      Save comment
+                    </Btn>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </form>
+        ) : (
           <button
             type="button"
-            onClick={() => setCommentFor({ shiftKey: key, id, index: u.ev.length - 1 })}
-            aria-label={`Edit status comment for ${id}`}
-            aria-haspopup="dialog"
-            title={last.comment}
-            className="flex w-full items-center gap-2 px-3 pb-2 text-left text-xs text-mut transition-colors hover:text-hi"
+            onClick={() => last && editComment(id, u.ev.length - 1)}
+            aria-label={`${last?.comment ? "Edit" : "Add"} status comment for ${id}`}
+            title={last?.comment || "Add an optional status comment"}
+            className={`flex w-full items-center gap-2 px-3 pb-2 text-left text-xs transition-colors hover:text-hi ${last?.comment ? "text-ink/75" : "text-mut"}`}
           >
-            <MessageSquare className="size-3.5 shrink-0" />
-            <span className="truncate">{last.comment}</span>
+            <MessageSquare aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{last?.comment || "Add a comment…"}</span>
           </button>
         )}
         <fieldset
@@ -1000,7 +1051,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
           <p className="font-mono text-[0.67rem] text-ink">
             Showing <span className="font-bold" style={{ color: TUM_GROUPS[activeTumGroup].color }}>{TUM_GROUPS[activeTumGroup].label}</span> TUM codes for this machine.
           </p>
-          <p className="mt-1 text-xs text-mut">Select a description to record the status, then add an optional comment.</p>
+          <p className="mt-1 text-xs text-mut">Select a description to record the status. Add an optional comment directly on the machine card.</p>
         </div>
         <div className="p-3">
           {TUM_GROUPS[activeTumGroup].categories.map((cat) => {
@@ -1041,44 +1092,6 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
           )}
         </div>
       </Modal>
-
-      {commentFor && commentEvent && (
-        <Modal open onClose={() => setCommentFor(null)} title={`${commentFor.id} — status comment`}>
-          <form
-            className="space-y-4 p-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveComment(String(new FormData(e.currentTarget).get("comment") ?? ""));
-            }}
-          >
-            <div>
-              <p className="flex items-center gap-2 text-sm font-bold">
-                <CodeDot cat={CODE[commentEvent.c].cat} />
-                <span className="font-mono">{commentEvent.c}</span> {CODE[commentEvent.c].d}
-              </p>
-              <p className="mt-1 text-xs text-mut">
-                {CATS[CODE[commentEvent.c].cat].n} recorded at {clock(commentEvent.t)}. Comments appear in the equipment log.
-              </p>
-            </div>
-            <Field label="Comment (optional)">
-              <textarea
-                autoFocus
-                name="comment"
-                rows={3}
-                className={`${inputCls} resize-y`}
-                placeholder="Add a comment…"
-                defaultValue={commentEvent.comment ?? ""}
-              />
-            </Field>
-            <div className="flex justify-end gap-2 border-t border-line pt-3">
-              <Btn variant="ghost" type="button" onClick={() => setCommentFor(null)}>
-                {commentEvent.comment ? "Cancel" : "Skip"}
-              </Btn>
-              <Btn variant="hi" type="submit">Save comment</Btn>
-            </div>
-          </form>
-        </Modal>
-      )}
 
       {/* ---------------- operator / location ---------------- */}
       {detailMachine && detailUnit && (
