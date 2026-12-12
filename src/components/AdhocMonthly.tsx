@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { Download } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, Filter, Search, X } from "lucide-react";
 import {
   downloadXLSX,
   useStore,
@@ -104,6 +104,9 @@ function TextCell({
 export default function AdhocMonthly({ month }: { month: string }) {
   const { s, set, say } = useStore();
   const monthEntries = useMemo(() => s.adhocMonthly ?? {}, [s.adhocMonthly]);
+  const [machineFilterOpen, setMachineFilterOpen] = useState(false);
+  const [machineQuery, setMachineQuery] = useState("");
+  const machineFilterRef = useRef<HTMLDivElement>(null);
 
   const machines = useMemo(() => {
     const archivedIdsWithEntries = new Set(
@@ -141,6 +144,31 @@ export default function AdhocMonthly({ month }: { month: string }) {
     else nextIds.delete(id);
     saveMachineSelection(machines.filter((machine) => nextIds.has(machine.id)).map((machine) => machine.id));
   };
+  const filteredMachines = useMemo(() => {
+    const query = machineQuery.trim().toLowerCase();
+    if (!query) return machines;
+    return machines.filter((machine) =>
+      `${machine.id} ${machine.make} ${machine.model}`.toLowerCase().includes(query)
+    );
+  }, [machineQuery, machines]);
+
+  useEffect(() => {
+    if (!machineFilterOpen) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (!machineFilterRef.current?.contains(event.target as Node)) setMachineFilterOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMachineFilterOpen(false);
+      machineFilterRef.current?.querySelector<HTMLButtonElement>("[data-machine-filter-trigger]")?.focus();
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [machineFilterOpen]);
 
   const rows = useMemo<MonthlyRow[]>(() => {
     const [year, monthNumber] = month.split("-").map(Number);
@@ -215,44 +243,101 @@ export default function AdhocMonthly({ month }: { month: string }) {
       <Panel
         title="Adhoc monthly register"
         right={<Chip tone="hi">{monthName} · {rows.length} rows</Chip>}
+        className="!overflow-visible"
         bodyClass="p-3 sm:p-4"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="max-w-3xl font-sans text-xs leading-relaxed text-mut">
-            Tick the assets for this month. Included assets get a row for every date and day/night shift; changes save automatically.
-          </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div ref={machineFilterRef} className="relative z-30">
+              <Btn
+                type="button"
+                data-machine-filter-trigger
+                aria-label={`Filter machines; ${includedMachines.length} of ${machines.length} selected`}
+                aria-haspopup="dialog"
+                aria-expanded={machineFilterOpen}
+                aria-controls="adhoc-machine-filter"
+                onClick={() => {
+                  if (machineFilterOpen) setMachineFilterOpen(false);
+                  else {
+                    setMachineQuery("");
+                    setMachineFilterOpen(true);
+                  }
+                }}
+                className="shrink-0 px-3 py-2 text-xs"
+              >
+                <Filter aria-hidden className="size-3.5" />
+                Machines
+                <span className="rounded bg-bg/60 px-1.5 py-0.5 font-mono text-[0.6rem]">{includedMachines.length}/{machines.length}</span>
+                <ChevronDown aria-hidden className={`size-3.5 transition-transform ${machineFilterOpen ? "rotate-180" : ""}`} />
+              </Btn>
+              {machineFilterOpen && (
+                <div
+                  id="adhoc-machine-filter"
+                  role="dialog"
+                  aria-label="Filter machines"
+                  className="absolute left-0 top-full z-50 mt-2 overflow-hidden rounded-lg border border-line2 bg-card shadow-[var(--shadow)]"
+                  style={{ width: "min(22rem, calc(100vw - 3rem))" }}
+                >
+                  <div className="flex items-center justify-between border-b border-line px-3 py-2.5">
+                    <div>
+                      <p className="font-sans text-xs font-bold text-ink">Filter machines</p>
+                      <p className="mt-0.5 font-mono text-[0.6rem] text-mut">{includedMachines.length} of {machines.length} selected</p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close machine filter"
+                      onClick={() => setMachineFilterOpen(false)}
+                      className="grid size-7 place-items-center rounded text-mut hover:bg-tint hover:text-ink"
+                    >
+                      <X aria-hidden className="size-3.5" />
+                    </button>
+                  </div>
+                  <label className="relative block px-3 py-2">
+                    <Search aria-hidden className="pointer-events-none absolute left-5 top-1/2 size-3.5 -translate-y-1/2 text-mut" />
+                    <input
+                      type="search"
+                      aria-label="Search machines"
+                      placeholder="Search asset or model"
+                      value={machineQuery}
+                      onChange={(event) => setMachineQuery(event.target.value)}
+                      className="w-full rounded border border-line bg-bg py-2 pl-8 pr-2 font-sans text-xs text-ink outline-none focus:border-hi"
+                    />
+                  </label>
+                  <div className="flex items-center justify-between border-y border-line px-3 py-1.5">
+                    <div className="flex gap-3">
+                      <button type="button" disabled={includedMachines.length === machines.length} onClick={() => saveMachineSelection(machines.map((machine) => machine.id))} className="font-sans text-[0.68rem] font-semibold text-hi hover:underline disabled:opacity-40">Select all</button>
+                      <button type="button" disabled={includedMachines.length === 0} onClick={() => saveMachineSelection([])} className="font-sans text-[0.68rem] font-semibold text-hi hover:underline disabled:opacity-40">Clear all</button>
+                    </div>
+                    <span className="font-mono text-[0.58rem] text-mut">{filteredMachines.length} assets</span>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto py-1">
+                    {filteredMachines.map((machine) => (
+                      <label key={machine.id} title={`${machine.make} ${machine.model}`} className="flex cursor-pointer items-center gap-2 px-3 py-2 font-sans text-xs text-ink transition-colors hover:bg-tint">
+                        <input
+                          type="checkbox"
+                          aria-label={`Include ${machine.id} in Adhoc monthly`}
+                          checked={includedIds.has(machine.id)}
+                          onChange={(event) => toggleMachine(machine.id, event.target.checked)}
+                          className="size-3.5 shrink-0 accent-orange"
+                        />
+                        <span className="min-w-0 truncate font-mono font-bold">{machine.id}</span>
+                        <span className="min-w-0 truncate text-mut">{machine.make === "Caterpillar" ? "CAT" : machine.make} {machine.model}</span>
+                      </label>
+                    ))}
+                    {!filteredMachines.length && <p className="px-3 py-5 text-center font-sans text-xs text-mut">No machines match this search.</p>}
+                  </div>
+                  <div className="flex items-center justify-between border-t border-line px-3 py-2">
+                    <span className="font-mono text-[0.58rem] text-mut">Changes apply immediately</span>
+                    <button type="button" onClick={() => setMachineFilterOpen(false)} className="rounded bg-hi px-3 py-1.5 font-sans text-xs font-bold text-hi-ink">Done</button>
+                  </div>
+                </div>
+              )}
+            </div>
+            <p className="font-sans text-xs leading-relaxed text-mut">Filter assets for {monthName}; unchecked assets keep their saved entries.</p>
+          </div>
           <Btn type="button" onClick={exportMonth} className="shrink-0 px-3 py-2 text-xs">
             <Download aria-hidden className="size-3.5" /> Export Excel
           </Btn>
-        </div>
-
-        <div role="group" aria-label="Assets included in the Adhoc monthly report" className="mb-3 rounded-lg border border-line bg-tint/30 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="font-sans text-xs font-bold uppercase tracking-wider text-ink">Machines included</p>
-              <p className="mt-1 font-mono text-[0.62rem] text-mut">{includedMachines.length} of {machines.length} selected for {monthName}; hidden assets keep their saved entries.</p>
-            </div>
-            <div className="flex gap-1">
-              <Btn type="button" variant="ghost" className="!px-2 !py-1 text-[0.65rem]" disabled={includedMachines.length === machines.length} onClick={() => saveMachineSelection(machines.map((machine) => machine.id))}>Select all</Btn>
-              <Btn type="button" variant="ghost" className="!px-2 !py-1 text-[0.65rem]" disabled={includedMachines.length === 0} onClick={() => saveMachineSelection([])}>Clear all</Btn>
-            </div>
-          </div>
-          <div className="mt-2 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
-            {machines.map((machine) => (
-              <label key={machine.id} title={`${machine.make} ${machine.model}`} className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line px-2 py-1 font-mono text-[0.62rem] text-ink transition-colors hover:bg-card">
-                <input
-                  type="checkbox"
-                  aria-label={`Include ${machine.id} in Adhoc monthly`}
-                  checked={includedIds.has(machine.id)}
-                  onChange={(event) => toggleMachine(machine.id, event.target.checked)}
-                  className="size-3.5 accent-orange"
-                />
-                <span className="font-bold">{machine.id}</span>
-                <span className="text-mut">{machine.make === "Caterpillar" ? "CAT" : machine.make} {machine.model}</span>
-              </label>
-            ))}
-            {!machines.length && <p className="font-sans text-xs text-mut">No machines are available in the fleet.</p>}
-          </div>
         </div>
 
         <div
