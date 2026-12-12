@@ -138,6 +138,8 @@ export type State = FleetRegistry & {
   adhocMonthly?: Record<string, AdhocMonthlyEntry>;
   /** Per-month asset filter; an absent month uses all available assets. */
   adhocMonthlyMachines?: Record<string, string[]>;
+  /** Optional per-month override for the Adhoc report's standby column heading. */
+  adhocMonthlyStandbyHeaders?: Record<string, string>;
   /** Tab visibility is independent of machine records, dispatch and report contents. */
   reportTabs?: Record<string, import("./report-tabs").ReportTabPreferences>;
   theme: "dark" | "light";
