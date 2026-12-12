@@ -114,6 +114,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
   const [detailFor, setDetailFor] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const menuRef = useRef<HTMLDivElement>(null);
+  const modifierSelection = useRef<{ id: string; at: number } | null>(null);
 
   const key = sk(date, shift);
   const rec = s.shifts[key] ?? null;
@@ -399,6 +400,14 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
     });
   };
 
+  const toggleModifierSelect = (id: string, at: number) => {
+    const previous = modifierSelection.current;
+    // Control-click can arrive as both a click and a context-menu event on macOS.
+    if (previous?.id === id && at - previous.at < 120) return;
+    modifierSelection.current = { id, at };
+    toggleSelect(id);
+  };
+
   const bulkReassign = (excId: string | null) => {
     selected.forEach((truckId) => assign(truckId, excId));
     setSelected(new Set());
@@ -426,6 +435,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
     const isTruck = m.type === "Haul truck";
     const isSelected = selected.has(id);
     const isEditable = rec!.state === "live";
+    const canBulkSelect = isTruck && inExc && isEditable;
 
     return (
       <div
@@ -440,17 +450,29 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
           setDragId(null);
           setOverExc(null);
         }}
-        onContextMenu={(e) => openMenu(e, id)}
+        onClickCapture={(e) => {
+          if (!canBulkSelect || (!e.ctrlKey && !e.metaKey)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          toggleModifierSelect(id, e.timeStamp);
+        }}
+        onContextMenu={(e) => {
+          if (canBulkSelect && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            toggleModifierSelect(id, e.timeStamp);
+          } else openMenu(e, id);
+        }}
         className={`group @container rounded-lg border bg-card transition-shadow hover:shadow-[var(--shadow)] ${
           dragId === id ? "opacity-40" : ""
         } ${isSelected ? "border-orange ring-2 ring-orange/30" : "border-line"} ${inExc ? "" : "border-l-2"}`}
         style={!inExc && cat && !isSelected ? { borderLeftColor: cat.c } : undefined}
       >
         <div className="flex min-w-0 flex-wrap items-start gap-2 p-2.5">
-          {isTruck && inExc && isEditable ? (
-            <label className="mt-1 flex cursor-pointer items-center" title="Select for bulk reassignment">
+          {canBulkSelect ? (
+            <label className="mt-1 flex cursor-pointer items-center" title="Tick or Ctrl/⌘-click the card to select for bulk reassignment">
               <input
                 type="checkbox"
+                aria-label={`Select ${id} for bulk reassignment`}
                 checked={isSelected}
                 onChange={() => toggleSelect(id)}
                 className="sr-only"
@@ -584,7 +606,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
             className={`flex w-full items-center gap-2 px-3 pb-2 text-left text-xs transition-colors hover:text-hi ${last?.comment ? "text-ink/75" : "text-mut"}`}
           >
             <MessageSquare aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{last?.comment || "Add a comment…"}</span>
+            {last?.comment && <span className="truncate">{last.comment}</span>}
           </button>
         )}
         <fieldset
@@ -798,6 +820,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
                       {selected.size} truck{selected.size > 1 ? "s" : ""} selected
                     </span>
                     <span className="h-5 w-px bg-line2" />
+                    <span className="font-mono text-[0.58rem] text-mut">Ctrl/⌘-click cards or tick boxes to toggle trucks.</span>
                     <span className="font-sans text-xs font-bold uppercase text-mut">Reassign to:</span>
                     {digUnits.map((d) => (
                       <Btn key={d} variant="default" className="py-1.5 px-3 text-xs" onClick={() => bulkReassign(d)}>
