@@ -5,11 +5,13 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
-import * as XLSX from "xlsx";
+import { produce } from "immer";
 import {
   BUCKET_OF,
   CODE,
@@ -518,7 +520,11 @@ export type ShiftModel = {
   end: number;
 };
 
-export function shiftModel(state: State, rec: ShiftRec, now: number): ShiftModel {
+export function shiftModel(
+  state: Pick<State, "machines" | "archivedMachines" | "dayStart">,
+  rec: ShiftRec,
+  now: number
+): ShiftModel {
   const end = rec.end ?? now;
   const [ws, we] = shiftWin(rec.date, rec.shift, state.dayStart);
   const byId = new Map([...state.archivedMachines, ...state.machines].map((m) => [m.id, m]));
@@ -609,7 +615,10 @@ export type PlanCalc = {
 
 const PW: Record<Priority, number> = { High: 3, Normal: 2, Low: 1 };
 
-export function planCalc(state: State, date: string): PlanCalc {
+export function planCalc(
+  state: Pick<State, "plans" | "archivedMachines" | "machines">,
+  date: string
+): PlanCalc {
   const p = state.plans[date] ?? defaultPlan();
   const historical = state.archivedMachines.filter((m) => date < ymd(new Date(m.archivedAt)));
   const byId = new Map<string, Machine>([...historical, ...state.machines].map((m) => [m.id, m]));
@@ -694,7 +703,9 @@ export type Alert = {
   route?: string;
 };
 
-export function alerts(state: State): Alert[] {
+export function alerts(
+  state: Pick<State, "machines" | "shifts" | "plans" | "archivedMachines" | "date" | "act">
+): Alert[] {
   const out: Alert[] = [];
   const down = state.machines.filter((m) => m.status === "down");
   const standby = state.machines.filter((m) => m.status === "standby");
@@ -752,7 +763,8 @@ export function alerts(state: State): Alert[] {
 
 /* ============================ exports ============================ */
 
-export function downloadXLSX(name: string, sheets: { name: string; rows: (string | number)[][] }[]) {
+export async function downloadXLSX(name: string, sheets: { name: string; rows: (string | number)[][] }[]) {
+  const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
   sheets.forEach((sh) => {
     const ws = XLSX.utils.aoa_to_sheet(sh.rows);
@@ -776,49 +788,115 @@ export function printReport() {
 
 /* ============================ store ============================ */
 
-type Ctx = {
-  s: State;
-  set: (fn: (draft: State) => void) => void;
+type StoreListener = () => void;
+type StateUpdater = (draft: State) => void;
+type StateStore = {
+  getSnapshot: () => State;
+  subscribe: (listener: StoreListener) => () => void;
+  update: (updater: StateUpdater) => State;
+  replace: (next: State) => void;
+};
+type StoreActions = {
+  set: (fn: StateUpdater) => void;
   say: (msg: string) => void;
   reset: () => void;
-  fleet: ReturnType<typeof useFleetRegistry>;
 };
+type Ctx = StoreActions & { s: State; fleet: ReturnType<typeof useFleetRegistry> };
+type EqualityFn<T> = (a: T, b: T) => boolean;
 
-const StoreCtx = createContext<Ctx | null>(null);
+const StateStoreCtx = createContext<StateStore | null>(null);
+const StoreActionsCtx = createContext<StoreActions | null>(null);
+const FleetCtx = createContext<ReturnType<typeof useFleetRegistry> | null>(null);
+
+function createStateStore(initial: State): StateStore {
+  let current = initial;
+  const listeners = new Set<StoreListener>();
+  const notify = () => listeners.forEach((listener) => listener());
+  return {
+    getSnapshot: () => current,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    update: (updater) => {
+      const next = produce(current, (draft) => updater(draft));
+      if (next !== current) {
+        current = next;
+        notify();
+      }
+      return current;
+    },
+    replace: (next) => {
+      if (next !== current) {
+        current = next;
+        notify();
+      }
+    },
+  };
+}
+
+function shallowEqual<T>(a: T, b: T): boolean {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const aKeys = Object.keys(aRecord);
+  if (aKeys.length !== Object.keys(bRecord).length) return false;
+  return aKeys.every((key) => Object.hasOwn(bRecord, key) && Object.is(aRecord[key], bRecord[key]));
+}
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(load);
+  const [store] = useState(() => createStateStore(load()));
   const [toast, setToast] = useState<string | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const toastTimer = useRef<number | undefined>(undefined);
   const needsSync = useRef(false);
   const [hydrated, setHydrated] = useState(staticPages);
-  const applyFleet = useCallback((update: (fleet: FleetRegistry) => FleetRegistry) => {
-    setS((prev) => ({ ...prev, ...update({ machines: prev.machines, archivedMachines: prev.archivedMachines }) }));
-  }, []);
-  const fleet = useFleetRegistry(applyFleet);
 
-  const set = useCallback((fn: (draft: State) => void) => {
-    needsSync.current = true;
-    setS((prev) => {
-      const next: State = JSON.parse(JSON.stringify(prev));
-      fn(next);
-      return next;
+  const applyFleet = useCallback((update: (fleet: FleetRegistry) => FleetRegistry) => {
+    store.update((draft) => {
+      const next = update({ machines: draft.machines, archivedMachines: draft.archivedMachines });
+      draft.machines = next.machines;
+      draft.archivedMachines = next.archivedMachines;
     });
-  }, []);
+  }, [store]);
+  const fleet = useFleetRegistry(applyFleet);
+  const fleetValue = useMemo(() => ({
+    status: fleet.status,
+    saving: fleet.saving,
+    refresh: fleet.refresh,
+    addMachine: fleet.addMachine,
+    updateMachine: fleet.updateMachine,
+    removeMachine: fleet.removeMachine,
+  }), [
+    fleet.status,
+    fleet.saving,
+    fleet.refresh,
+    fleet.addMachine,
+    fleet.updateMachine,
+    fleet.removeMachine,
+  ]);
+
+  const set = useCallback((fn: StateUpdater) => {
+    needsSync.current = true;
+    store.update(fn);
+  }, [store]);
 
   const say = useCallback((msg: string) => {
     setToast(msg);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setToast(null), 3400);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 3400);
   }, []);
 
   const reset = useCallback(() => {
     needsSync.current = true;
-    setS((prev) => seed({ machines: prev.machines, archivedMachines: prev.archivedMachines }));
+    const previous = store.getSnapshot();
+    store.replace(seed({ machines: previous.machines, archivedMachines: previous.archivedMachines }));
     say("Plans, shifts and actuals reset to demo data. Machines and operators were kept.");
-  }, [say]);
+  }, [say, store]);
 
-  // The fleet registry is loaded separately; an older shift snapshot must not overwrite it.
+  const actions = useMemo(() => ({ set, say, reset }), [set, say, reset]);
+
+  // The fleet registry is loaded separately; an older workspace snapshot must not overwrite it.
   useEffect(() => {
     if (staticPages) return;
     const controller = new AbortController();
@@ -834,7 +912,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const remote: { state?: State } | null = response.ok ? await response.json() : null;
         if (!controller.signal.aborted && !needsSync.current && remote?.state) {
           const { machines: _machines, archivedMachines: _archived, ...workspace } = remote.state;
-          setS((prev) => ({ ...prev, ...workspace, date: todayStr(), adate: workspace.adate || todayStr() }));
+          store.replace({
+            ...store.getSnapshot(),
+            ...workspace,
+            date: todayStr(),
+            adate: workspace.adate || todayStr(),
+          });
         }
       } catch { /* Keep the locally loaded state. */ }
       finally {
@@ -843,64 +926,185 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     void hydrate();
     return () => controller.abort();
-  }, []);
+  }, [store]);
 
+  // Coalesce rapid edits before serializing the large workspace or sending it over the network.
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(s));
-    } catch { /* Storage full or blocked. */ }
-    if (staticPages || !needsSync.current) return;
-    const timerId = window.setTimeout(() => {
+    let localTimer: number | undefined;
+    let syncTimer: number | undefined;
+
+    const persistLocal = () => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(store.getSnapshot()));
+      } catch { /* Storage full or blocked. */ }
+    };
+    const syncRemote = () => {
+      if (staticPages || !needsSync.current) return;
       needsSync.current = false;
       fetch("/api/state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(s),
-      }).catch(() => {});
-    }, 600);
-    return () => window.clearTimeout(timerId);
-  }, [s, hydrated]);
+        body: JSON.stringify(store.getSnapshot()),
+      }).then((response) => {
+        if (!response.ok) needsSync.current = true;
+      }).catch(() => {
+        needsSync.current = true;
+      });
+    };
+    const flush = () => {
+      window.clearTimeout(localTimer);
+      window.clearTimeout(syncTimer);
+      persistLocal();
+      syncRemote();
+    };
+    const schedule = () => {
+      window.clearTimeout(localTimer);
+      localTimer = window.setTimeout(persistLocal, 180);
+      if (!staticPages && needsSync.current) {
+        window.clearTimeout(syncTimer);
+        syncTimer = window.setTimeout(syncRemote, 600);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
 
+    const unsubscribe = store.subscribe(schedule);
+    schedule();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.clearTimeout(localTimer);
+      window.clearTimeout(syncTimer);
+    };
+  }, [hydrated, store]);
+
+  // Update the DOM theme without subscribing the provider (and every child) to state changes.
   useEffect(() => {
-    document.documentElement.dataset.theme = s.theme;
-    try {
-      localStorage.setItem(THEME_KEY, s.theme);
-    } catch {
-      /* ignore */
-    }
-  }, [s.theme]);
+    let theme = store.getSnapshot().theme;
+    const applyTheme = () => {
+      document.documentElement.dataset.theme = theme;
+      try {
+        localStorage.setItem(THEME_KEY, theme);
+      } catch { /* ignore */ }
+    };
+    applyTheme();
+    return store.subscribe(() => {
+      const nextTheme = store.getSnapshot().theme;
+      if (nextTheme !== theme) {
+        theme = nextTheme;
+        applyTheme();
+      }
+    });
+  }, [store]);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   return (
-    <StoreCtx.Provider value={{ s, set, say, reset, fleet }}>
-      {children}
-      {toast && (
-        <div role="status" className="rise no-print fixed bottom-5 right-5 z-[120] max-w-sm border border-line bg-card px-4 py-3 shadow-[var(--shadow)]">
-          <div className="flex items-start gap-3">
-            <span className="mt-1 size-2 shrink-0 bg-hi" />
-            <p className="font-mono text-[0.7rem] leading-relaxed uppercase tracking-wide text-ink">
-              {toast}
-            </p>
-          </div>
-        </div>
-      )}
-    </StoreCtx.Provider>
+    <StateStoreCtx.Provider value={store}>
+      <StoreActionsCtx.Provider value={actions}>
+        <FleetCtx.Provider value={fleetValue}>
+          {children}
+          {toast && (
+            <div role="status" className="rise no-print fixed bottom-5 right-5 z-[120] max-w-sm border border-line bg-card px-4 py-3 shadow-[var(--shadow)]">
+              <div className="flex items-start gap-3">
+                <span className="mt-1 size-2 shrink-0 bg-hi" />
+                <p className="font-mono text-[0.7rem] leading-relaxed uppercase tracking-wide text-ink">
+                  {toast}
+                </p>
+              </div>
+            </div>
+          )}
+        </FleetCtx.Provider>
+      </StoreActionsCtx.Provider>
+    </StateStoreCtx.Provider>
   );
 }
 
+export function useStoreSelector<T>(
+  selector: (state: State) => T,
+  equality: EqualityFn<T> = shallowEqual
+): T {
+  const store = useContext(StateStoreCtx);
+  if (!store) throw new Error("useStoreSelector must be used inside StoreProvider");
+
+  const cache = useRef<{
+    hasValue: boolean;
+    snapshot: State | null;
+    selector: (state: State) => T;
+    equality: EqualityFn<T>;
+    selection: T;
+  }>({
+    hasValue: false,
+    snapshot: null,
+    selector,
+    equality,
+    selection: undefined as T,
+  });
+
+  const getSelection = useCallback(() => {
+    const snapshot = store.getSnapshot();
+    const current = cache.current;
+    if (
+      current.hasValue &&
+      current.snapshot === snapshot &&
+      current.selector === selector &&
+      current.equality === equality
+    ) return current.selection;
+
+    const nextSelection = selector(snapshot);
+    if (current.hasValue && equality(current.selection, nextSelection)) {
+      current.snapshot = snapshot;
+      current.selector = selector;
+      current.equality = equality;
+      return current.selection;
+    }
+
+    cache.current = {
+      hasValue: true,
+      snapshot,
+      selector,
+      equality,
+      selection: nextSelection,
+    };
+    return nextSelection;
+  }, [store, selector, equality]);
+
+  return useSyncExternalStore(store.subscribe, getSelection, getSelection);
+}
+
+export function useStoreActions(): StoreActions {
+  const actions = useContext(StoreActionsCtx);
+  if (!actions) throw new Error("useStoreActions must be used inside StoreProvider");
+  return actions;
+}
+
+export function useFleetActions(): ReturnType<typeof useFleetRegistry> {
+  const fleet = useContext(FleetCtx);
+  if (!fleet) throw new Error("useFleetActions must be used inside StoreProvider");
+  return fleet;
+}
+
+/** Compatibility hook for the unmounted legacy views; active views use selectors directly. */
 export function useStore(): Ctx {
-  const c = useContext(StoreCtx);
-  if (!c) throw new Error("useStore must be used inside StoreProvider");
-  return c;
+  const s = useStoreSelector((state) => state);
+  const actions = useStoreActions();
+  const fleet = useFleetActions();
+  return { s, ...actions, fleet };
 }
 
 /* ticking clock for live shift durations */
-export function useTick(ms = 1000): number {
+export function useTick(ms = 1000, enabled = true): number {
   const [t, setT] = useState(() => Date.now());
   useEffect(() => {
+    if (!enabled) return;
     const id = setInterval(() => setT(Date.now()), ms);
     return () => clearInterval(id);
-  }, [ms]);
+  }, [enabled, ms]);
   return t;
 }
 

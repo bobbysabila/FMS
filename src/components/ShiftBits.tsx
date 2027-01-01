@@ -3,16 +3,26 @@
 import { useState } from "react";
 import {
   shiftModel,
-  useStore,
+  useStoreSelector,
   type ShiftRec,
+  type State,
 } from "../lib/store";
-import { exportShiftXLSX, exportShiftPDF } from "../lib/exports";
 import { CATS, CAT_ORDER, CODE, clock, dur, fmt, hh, pct1, type CatKey } from "../data/ffp";
 import { Btn, Chip, CodeDot, Kpi, MachineIcon, Panel, Segmented } from "./ui";
 import { Download, FileText, Send } from "lucide-react";
 
+const selectShiftState = (state: State) => ({
+  machines: state.machines,
+  archivedMachines: state.archivedMachines,
+  dayStart: state.dayStart,
+});
+
+function useShiftState() {
+  return useStoreSelector(selectShiftState);
+}
+
 export function Timeline({ rec, now }: { rec: ShiftRec; now: number }) {
-  const { s } = useStore();
+  const s = useShiftState();
   const model = shiftModel(s, rec, now);
   const { ws, we, end } = model;
   const span = Math.max(1, we - ws);
@@ -130,14 +140,20 @@ export function SummaryPanel({
   now: number;
   onSend?: () => void;
 }) {
-  const { s } = useStore();
+  const s = useShiftState();
   const m = shiftModel(s, rec, now);
   const on = Object.keys(rec.units).length;
   const tot = m.top.reduce((a, t) => a + t.ms, 0) || 1;
   const [delayView, setDelayView] = useState<"total" | "per-unit">("total");
 
-  const doXlsx = () => exportShiftXLSX(s, rec, now);
-  const doPdf = () => exportShiftPDF(s, rec, now);
+  const doXlsx = async () => {
+    const { exportShiftXLSX } = await import("../lib/exports");
+    exportShiftXLSX(s, rec, now);
+  };
+  const doPdf = async () => {
+    const { exportShiftPDF } = await import("../lib/exports");
+    exportShiftPDF(s, rec, now);
+  };
 
   return (
     <Panel

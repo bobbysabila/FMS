@@ -16,12 +16,15 @@ import {
   type Operator,
 } from "../data/operators";
 import { useOperatorQualifications } from "../lib/operator-qualifications";
-import { useStore } from "../lib/store";
+import { useStoreActions, useStoreSelector, type State } from "../lib/store";
+
+const selectOperatorsState = (state: State) => ({ machines: state.machines });
 
 type RosterDialog = { kind: "add" } | { kind: "remove"; operator: Operator };
 
 export default memo(function Operators() {
-  const { s, say } = useStore();
+  const s = useStoreSelector(selectOperatorsState);
+  const { say } = useStoreActions();
   const { operators, saved, savingQualifications, pendingQualification, status, refresh, addOperator, removeOperator, setQualification } = useOperatorQualifications();
   const [query, setQuery] = useState("");
   const [crew, setCrew] = useState("");

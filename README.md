@@ -2,7 +2,7 @@
 
 **Live site (GitHub Pages):** [https://bobbysabila.github.io/FMS/](https://bobbysabila.github.io/FMS/)
 
-The root `index.html` is a self-contained production bundle, so GitHub Pages works directly with **Source: Deploy from a branch** → **`main` / `/ (root)`**. All fleet machines, operators (with ID numbers and crews), model qualifications, plans, dispatches, actuals, and equipment-log reports persist in `localStorage` on GitHub Pages and also sync with PostgreSQL when running the Next.js server.
+The root `index.html` is the entry point for GitHub Pages; it loads hashed ES-module chunks from `pages-assets/` and self-hosted fonts from `fonts/`. Deploy the generated root output together using **Source: Deploy from a branch** → **`main` / `/ (root)`**. All fleet machines, operators (with ID numbers and crews), model qualifications, plans, dispatches, actuals, and equipment-log reports persist in `localStorage` on GitHub Pages and also sync with PostgreSQL when running the Next.js server.
 
 Plan fuel use for a heavy equipment fleet and dispatch it live during a shift. Built for mine-site operations: a 24-hour fuel ceiling, a live dispatch board with TUM status codes, actual fuel tracking, and per-machine burn rates.
 
@@ -26,7 +26,7 @@ The app installs as a PWA named **FMS** with the orange-and-white droplet icon: 
 
 ## Updating GitHub Pages
 
-After editing the source, run `npm install` and `node scripts/build-pages.mjs`, then commit the regenerated root `index.html` and `.nojekyll` along with the source changes. Keep Pages set to **Deploy from a branch → main → / (root)**. The browser-hosted version saves data on that browser/device; hiding a report tab does not delete its log.
+After editing the source, run `npm install` and `node scripts/build-pages.mjs`, then commit the regenerated root `index.html`, `.nojekyll`, `pages-assets/`, `fonts/`, and PWA assets along with the source changes. Keep Pages set to **Deploy from a branch → main → / (root)**. The browser-hosted version saves data on that browser/device; hiding a report tab does not delete its log.
 
 ## Selected UI options
 

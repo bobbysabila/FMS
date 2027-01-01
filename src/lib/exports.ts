@@ -26,6 +26,8 @@ import {
    XLSX export helpers
    ============================================================ */
 
+type ShiftExportState = Pick<State, "machines" | "archivedMachines" | "dayStart">;
+
 type CellStyle = {
   font?: { bold?: boolean; color?: { rgb: string }; sz?: number; name?: string };
   fill?: { fgColor?: { rgb: string } };
@@ -91,7 +93,7 @@ function catColor(cat: CatKey) {
   return CATS[cat].c.replace("#", "");
 }
 
-export function exportShiftXLSX(state: State, rec: ShiftRec, now: number) {
+export function exportShiftXLSX(state: ShiftExportState, rec: ShiftRec, now: number) {
   const m = shiftModel(state, rec, now);
   const tot = m.top.reduce((a, t) => a + t.ms, 0) || 1;
 
@@ -269,7 +271,7 @@ function escapeReportText(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-export function exportShiftPDF(state: State, rec: ShiftRec, now: number) {
+export function exportShiftPDF(state: ShiftExportState, rec: ShiftRec, now: number) {
   const m = shiftModel(state, rec, now);
   const tot = m.top.reduce((a, t) => a + t.ms, 0) || 1;
 

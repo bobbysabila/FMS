@@ -40,10 +40,11 @@ export function useFleetRegistry(apply: (update: FleetUpdate) => void) {
   }, [apply]);
 
   useEffect(() => {
-    void refresh();
+    const refreshTimer = window.setTimeout(() => void refresh(), 0);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => {
+      window.clearTimeout(refreshTimer);
       reader.current?.abort();
       window.removeEventListener("focus", onFocus);
     };

@@ -1,13 +1,12 @@
 import { alerts, planCalc, shiftModel, useStore, useTick, lastEv } from "../lib/store";
 import { dl, fmt, pct1, dur, addDays, CODE } from "../data/ffp";
+import { Donut, SimpleBarChart } from "../components/charts";
 import {
   Btn,
   Chip,
-  Donut,
   Kpi,
   PageHead,
   Panel,
-  SimpleBarChart,
   type Route,
 } from "../components/ui";
 import {

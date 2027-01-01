@@ -6,10 +6,12 @@ import {
   planCalc,
   printReport,
   sk,
-  useStore,
+  useStoreActions,
+  useStoreSelector,
   type Machine,
   type MeterReading,
   type ShiftKey,
+  type State,
 } from "../lib/store";
 import { addDays, dl, fmt, todayStr } from "../data/ffp";
 import {
@@ -47,6 +49,15 @@ import {
   Cell,
 } from "recharts";
 
+const selectActualsState = (state: State) => ({
+  act: state.act,
+  adate: state.adate,
+  archivedMachines: state.archivedMachines,
+  machines: state.machines,
+  plans: state.plans,
+  shifts: state.shifts,
+});
+
 type ShiftMeterRow = {
   id: string;
   m: Machine;
@@ -69,7 +80,8 @@ export default function Actuals({
   date?: string;
   onDateChange?: (date: string) => void;
 } = {}) {
-  const { s, set, say } = useStore();
+  const s = useStoreSelector(selectActualsState);
+  const { set, say } = useStoreActions();
   const date = dateProp ?? s.adate;
   const changeDate = (next: string) => {
     if (onDateChange) onDateChange(next);
