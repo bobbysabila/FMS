@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png?v=3" />
   <link rel="shortcut icon" type="image/png" href="./favicon.png?v=3" />
-  <link rel="modulepreload" href="./pages-assets/entry-ATYK4UB4.js" />
+  <link rel="modulepreload" href="./pages-assets/entry-7HDXBYPH.js" />
   <title>Fleet Management System</title>
   <script>try{var t=localStorage.getItem("ffp_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}</script>
   <style>/*! tailwindcss v4.1.17 | MIT License | https://tailwindcss.com */
@@ -33,6 +33,8 @@
     --container-lg: 32rem;
     --container-xl: 36rem;
     --container-3xl: 48rem;
+    --container-4xl: 56rem;
+    --container-5xl: 64rem;
     --text-xs: 0.75rem;
     --text-xs--line-height: calc(1 / 0.75);
     --text-sm: 0.875rem;
@@ -43,6 +45,8 @@
     --text-lg--line-height: calc(1.75 / 1.125);
     --text-2xl: 1.5rem;
     --text-2xl--line-height: calc(2 / 1.5);
+    --text-3xl: 1.875rem;
+    --text-3xl--line-height: calc(2.25 / 1.875);
     --font-weight-normal: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
@@ -224,6 +228,9 @@
   .pointer-events-none {
     pointer-events: none;
   }
+  .collapse {
+    visibility: collapse;
+  }
   .visible {
     visibility: visible;
   }
@@ -325,6 +332,9 @@
   .z-50 {
     z-index: 50;
   }
+  .z-\[1\] {
+    z-index: 1;
+  }
   .z-\[105\] {
     z-index: 105;
   }
@@ -381,6 +391,9 @@
   }
   .mt-4 {
     margin-top: calc(var(--spacing) * 4);
+  }
+  .mt-5 {
+    margin-top: calc(var(--spacing) * 5);
   }
   .mt-6 {
     margin-top: calc(var(--spacing) * 6);
@@ -612,8 +625,17 @@
   .min-h-9 {
     min-height: calc(var(--spacing) * 9);
   }
+  .min-h-10 {
+    min-height: calc(var(--spacing) * 10);
+  }
   .min-h-11 {
     min-height: calc(var(--spacing) * 11);
+  }
+  .min-h-12 {
+    min-height: calc(var(--spacing) * 12);
+  }
+  .min-h-24 {
+    min-height: calc(var(--spacing) * 24);
   }
   .min-h-80 {
     min-height: calc(var(--spacing) * 80);
@@ -669,11 +691,20 @@
   .max-w-3xl {
     max-width: var(--container-3xl);
   }
+  .max-w-4xl {
+    max-width: var(--container-4xl);
+  }
+  .max-w-5xl {
+    max-width: var(--container-5xl);
+  }
   .max-w-24 {
     max-width: calc(var(--spacing) * 24);
   }
   .max-w-32 {
     max-width: calc(var(--spacing) * 32);
+  }
+  .max-w-48 {
+    max-width: calc(var(--spacing) * 48);
   }
   .max-w-\[9rem\] {
     max-width: 9rem;
@@ -705,14 +736,29 @@
   .min-w-0 {
     min-width: calc(var(--spacing) * 0);
   }
+  .min-w-20 {
+    min-width: calc(var(--spacing) * 20);
+  }
+  .min-w-24 {
+    min-width: calc(var(--spacing) * 24);
+  }
   .min-w-28 {
     min-width: calc(var(--spacing) * 28);
+  }
+  .min-w-32 {
+    min-width: calc(var(--spacing) * 32);
   }
   .min-w-36 {
     min-width: calc(var(--spacing) * 36);
   }
+  .min-w-40 {
+    min-width: calc(var(--spacing) * 40);
+  }
   .min-w-44 {
     min-width: calc(var(--spacing) * 44);
+  }
+  .min-w-48 {
+    min-width: calc(var(--spacing) * 48);
   }
   .min-w-\[98px\] {
     min-width: 98px;
@@ -743,6 +789,21 @@
   }
   .min-w-\[910px\] {
     min-width: 910px;
+  }
+  .min-w-\[980px\] {
+    min-width: 980px;
+  }
+  .min-w-\[1420px\] {
+    min-width: 1420px;
+  }
+  .min-w-\[1540px\] {
+    min-width: 1540px;
+  }
+  .min-w-\[1700px\] {
+    min-width: 1700px;
+  }
+  .min-w-\[2280px\] {
+    min-width: 2280px;
   }
   .min-w-max {
     min-width: max-content;
@@ -1123,6 +1184,15 @@
       border-color: color-mix(in oklab, var(--bg) 50%, transparent);
     }
   }
+  .border-dl {
+    border-color: var(--dl);
+  }
+  .border-dl\/30 {
+    border-color: var(--dl);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--dl) 30%, transparent);
+    }
+  }
   .border-dn {
     border-color: var(--dn);
   }
@@ -1134,6 +1204,12 @@
   }
   .border-hi {
     border-color: var(--hi);
+  }
+  .border-hi\/50 {
+    border-color: var(--hi);
+    @supports (color: color-mix(in lab, red, red)) {
+      border-color: color-mix(in oklab, var(--hi) 50%, transparent);
+    }
   }
   .border-line {
     border-color: var(--line);
@@ -1195,6 +1271,12 @@
   .bg-dl {
     background-color: var(--dl);
   }
+  .bg-dl\/5 {
+    background-color: var(--dl);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--dl) 5%, transparent);
+    }
+  }
   .bg-dl\/10 {
     background-color: var(--dl);
     @supports (color: color-mix(in lab, red, red)) {
@@ -1226,6 +1308,12 @@
     background-color: var(--hi);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--hi) 5%, transparent);
+    }
+  }
+  .bg-hi\/10 {
+    background-color: var(--hi);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--hi) 10%, transparent);
     }
   }
   .bg-hi\/15 {
@@ -1510,6 +1598,9 @@
   .align-middle {
     vertical-align: middle;
   }
+  .align-top {
+    vertical-align: top;
+  }
   .font-display {
     font-family: "Archivo", ui-sans-serif, system-ui, sans-serif;
   }
@@ -1551,8 +1642,17 @@
   .text-\[0\.8rem\] {
     font-size: 0.8rem;
   }
+  .text-\[0\.52rem\] {
+    font-size: 0.52rem;
+  }
+  .text-\[0\.54rem\] {
+    font-size: 0.54rem;
+  }
   .text-\[0\.55rem\] {
     font-size: 0.55rem;
+  }
+  .text-\[0\.56rem\] {
+    font-size: 0.56rem;
   }
   .text-\[0\.57rem\] {
     font-size: 0.57rem;
@@ -1956,9 +2056,21 @@
       color: var(--mut);
     }
   }
+  .first\:border-t-0 {
+    &:first-child {
+      border-top-style: var(--tw-border-style);
+      border-top-width: 0px;
+    }
+  }
   .last\:mb-0 {
     &:last-child {
       margin-bottom: calc(var(--spacing) * 0);
+    }
+  }
+  .last\:border-0 {
+    &:last-child {
+      border-style: var(--tw-border-style);
+      border-width: 0px;
     }
   }
   .last\:border-b-0 {
@@ -2284,6 +2396,12 @@
       padding-inline: calc(var(--spacing) * 5);
     }
   }
+  .sm\:text-3xl {
+    @media (width >= 40rem) {
+      font-size: var(--text-3xl);
+      line-height: var(--tw-leading, var(--text-3xl--line-height));
+    }
+  }
   .md\:grid-cols-2 {
     @media (width >= 48rem) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2292,6 +2410,11 @@
   .md\:grid-cols-3 {
     @media (width >= 48rem) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .md\:grid-cols-4 {
+    @media (width >= 48rem) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
   .md\:grid-cols-5 {
@@ -2491,6 +2614,47 @@
       display: block;
     }
   }
+  .print\:flex {
+    @media print {
+      display: flex;
+    }
+  }
+  .print\:inline {
+    @media print {
+      display: inline;
+    }
+  }
+  .print\:justify-between {
+    @media print {
+      justify-content: space-between;
+    }
+  }
+  .print\:border-t {
+    @media print {
+      border-top-style: var(--tw-border-style);
+      border-top-width: 1px;
+    }
+  }
+  .print\:border-line {
+    @media print {
+      border-color: var(--line);
+    }
+  }
+  .print\:pt-2 {
+    @media print {
+      padding-top: calc(var(--spacing) * 2);
+    }
+  }
+  .print\:text-\[0\.62rem\] {
+    @media print {
+      font-size: 0.62rem;
+    }
+  }
+  .print\:text-mut {
+    @media print {
+      color: var(--mut);
+    }
+  }
 }
 @font-face {
   font-family: "Archivo";
@@ -2664,6 +2828,10 @@ input[type="number"] {
 .rise {
   animation: rise 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+@page production-summary {
+  size: A3 landscape;
+  margin: 10mm;
+}
 @media print {
   .no-print {
     display: none !important;
@@ -2678,6 +2846,78 @@ input[type="number"] {
   section,
   table {
     break-inside: avoid;
+  }
+  .production-report {
+    page: production-summary;
+    color: #17202b !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9pt !important;
+  }
+  .production-report > section {
+    break-inside: auto !important;
+    overflow: visible !important;
+  }
+  .production-report section,
+  .production-report .bg-card,
+  .production-report .bg-tint,
+  .production-report .bg-tint\/30,
+  .production-report .bg-tint\/60 {
+    background: #fff !important;
+    color: #17202b !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+  .production-report .text-mut,
+  .production-report .text-ink {
+    color: #334155 !important;
+  }
+  .production-report .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .production-report table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    break-inside: auto !important;
+    font-size: 6pt !important;
+  }
+  .production-report th,
+  .production-report td {
+    border: 0.5pt solid #cbd5e1 !important;
+    padding: 2pt 3pt !important;
+    font-size: 5.5pt !important;
+    line-height: 1.15 !important;
+  }
+  .production-report thead {
+    display: table-header-group;
+  }
+  .production-report tr {
+    break-inside: avoid !important;
+  }
+  .production-report th {
+    background: #24364b !important;
+    color: #fff !important;
+    border-color: #64748b !important;
+    font-size: 7pt !important;
+  }
+  .production-report td {
+    color: #17202b !important;
+    border-color: #cbd5e1 !important;
+  }
+  .production-report .sticky {
+    position: static !important;
+  }
+  .production-report .hidden.print\:block {
+    display: block !important;
+  }
+  .production-report .hidden.print\:inline {
+    display: inline !important;
+  }
+  .production-report .hidden.print\:flex {
+    display: flex !important;
+  }
+  .production-report footer {
+    display: flex !important;
   }
 }
 @property --tw-translate-x {
@@ -2957,6 +3197,6 @@ input[type="number"] {
 </head>
 <body class="antialiased">
   <div id="root"></div>
-  <script type="module" src="./pages-assets/entry-ATYK4UB4.js"></script>
+  <script type="module" src="./pages-assets/entry-7HDXBYPH.js"></script>
 </body>
 </html>
