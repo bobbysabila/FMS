@@ -218,6 +218,11 @@ input[type="number"] {
   animation: rise 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@page production-summary {
+  size: A3 landscape;
+  margin: 10mm;
+}
+
 @media print {
   .no-print {
     display: none !important;
@@ -232,5 +237,77 @@ input[type="number"] {
   section,
   table {
     break-inside: avoid;
+  }
+  .production-report {
+    page: production-summary;
+    color: #17202b !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9pt !important;
+  }
+  .production-report > section {
+    break-inside: auto !important;
+    overflow: visible !important;
+  }
+  .production-report section,
+  .production-report .bg-card,
+  .production-report .bg-tint,
+  .production-report .bg-tint\/30,
+  .production-report .bg-tint\/60 {
+    background: #fff !important;
+    color: #17202b !important;
+    border-color: #cbd5e1 !important;
+    box-shadow: none !important;
+  }
+  .production-report .text-mut,
+  .production-report .text-ink {
+    color: #334155 !important;
+  }
+  .production-report .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .production-report table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    break-inside: auto !important;
+    font-size: 6pt !important;
+  }
+  .production-report th,
+  .production-report td {
+    border: 0.5pt solid #cbd5e1 !important;
+    padding: 2pt 3pt !important;
+    font-size: 5.5pt !important;
+    line-height: 1.15 !important;
+  }
+  .production-report thead {
+    display: table-header-group;
+  }
+  .production-report tr {
+    break-inside: avoid !important;
+  }
+  .production-report th {
+    background: #24364b !important;
+    color: #fff !important;
+    border-color: #64748b !important;
+    font-size: 7pt !important;
+  }
+  .production-report td {
+    color: #17202b !important;
+    border-color: #cbd5e1 !important;
+  }
+  .production-report .sticky {
+    position: static !important;
+  }
+  .production-report .hidden.print\:block {
+    display: block !important;
+  }
+  .production-report .hidden.print\:inline {
+    display: inline !important;
+  }
+  .production-report .hidden.print\:flex {
+    display: flex !important;
+  }
+  .production-report footer {
+    display: flex !important;
   }
 }

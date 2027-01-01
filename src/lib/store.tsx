@@ -104,15 +104,41 @@ export type ReportSourceRow = {
   id: string;
   name: string;
   cells: boolean[];
+  /** Distinguishes an excavator's dig source from its general work location. */
+  kind?: "source" | "location";
+};
+export type ProductionMovement = "expit" | "rehandle" | "inpit";
+export type ProductionEntry = {
+  id: string;
+  tonnes?: number;
+  loads?: number;
+  loadingUnitId?: string;
+  /** 15-minute equipment-log slot used to inherit the loading unit's source location. */
+  loadingSlot?: number;
+  dumpLocation?: string;
+  movement?: ProductionMovement;
 };
 export type ReportLog = {
   header?: ReportHeader;
   rows?: ReportRow[];
   sources?: ReportSourceRow[];
+  productionEntries?: ProductionEntry[];
+  /** Editable location and task labels shown for auxiliary equipment in the daily report. */
+  productionLocation?: string;
+  productionTask?: string;
   /** Corrections apply to one operator interval, not to the underlying Dispatch history. */
   operatorOverrides?: Record<string, Operator | null>;
   /** Keyed by row ID so duplicate codes can have different notes. */
   activityComments?: Record<string, string>;
+};
+
+export type ProductionReportDetails = {
+  dayVariance?: string;
+  nightVariance?: string;
+  dayActivities?: string;
+  nightActivities?: string;
+  capitalRepresentative?: string;
+  otmlRepresentative?: string;
 };
 
 /** Manual fields for one asset, date, and shift in the Adhoc (Monthly) register. */
@@ -144,6 +170,10 @@ export type State = FleetRegistry & {
   adhocMonthlyStandbyHeaders?: Record<string, string>;
   /** Tab visibility is independent of machine records, dispatch and report contents. */
   reportTabs?: Record<string, import("./report-tabs").ReportTabPreferences>;
+  /** Per-report-date equipment selection for the Production Summary. */
+  productionReportMachines?: Record<string, string[]>;
+  /** Editable variance, activity, and sign-off fields for one production report date. */
+  productionReportDetails?: Record<string, ProductionReportDetails>;
   theme: "dark" | "light";
   date: string;
   adate: string;

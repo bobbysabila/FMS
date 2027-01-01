@@ -48,7 +48,9 @@ import { SummaryPanel, Timeline } from "../components/ShiftBits";
 import AdhocMonthly from "../components/AdhocMonthly";
 
 const Actuals = lazy(() => import("./Actuals"));
+const ProductionSummary = lazy(() => import("../components/ProductionSummary"));
 import { ActivityComments, ReportOperators } from "../components/EquipmentLog";
+import ProductionEntries from "../components/ProductionEntries";
 import { changeReportTab, visibleReportTabs } from "../lib/report-tabs";
 import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, RotateCcw, Trash2, X } from "lucide-react";
 
@@ -92,6 +94,7 @@ const TABS = [
   { id: "adhoc", label: "Adhoc (Monthly)" },
   { id: "fuel", label: "Fuel usage (estimate)" },
   { id: "summary", label: "Shift summary" },
+  { id: "production", label: "Production Summary" },
 ] as const;
 
 function FieldLabel({ children }: { children: string }) {
@@ -229,10 +232,11 @@ export default function Reports({
 
     const locationRows: ReportSourceRow[] = [];
     const seen = new Set<string>();
-    const addLocationRows = (stamps: Stamp[]) => {
+    const addLocationRows = (stamps: Stamp[], kind: ReportSourceRow["kind"]) => {
       for (const name of [...new Set(stamps.map((x) => x.n).filter(Boolean))]) {
-        if (seen.has(name)) continue;
-        seen.add(name);
+        const rowKey = `${kind}|${name}`;
+        if (seen.has(rowKey)) continue;
+        seen.add(rowKey);
         const own = stamps.filter((x) => x.n === name).sort((a, b) => a.t - b.t);
         const cells = slotTimes.map((t) => {
           let current = "";
@@ -242,17 +246,17 @@ export default function Reports({
           }
           return current === name;
         });
-        locationRows.push({ id: `src-${name}`, name, cells });
+        locationRows.push({ id: `src-${kind}-${name}`, name, cells, kind });
       }
     };
     if (unit) {
       if (machine.type === "Excavator") {
-        addLocationRows(unit.source ?? []);
-        addLocationRows(unit.loc);
+        addLocationRows(unit.source ?? [], "source");
+        addLocationRows(unit.loc, "location");
       } else if (machine.type === "Haul truck") {
-        addLocationRows(unit.dump);
+        addLocationRows(unit.dump, "location");
       } else {
-        addLocationRows(unit.loc);
+        addLocationRows(unit.loc, "location");
       }
     }
 
@@ -352,7 +356,7 @@ export default function Reports({
   };
 
   const addSourceRow = () => {
-    const next = [...sourceRows, { id: `s-${Date.now()}`, name: "New source", cells: Array(SLOTS).fill(false) }];
+    const next = [...sourceRows, { id: `s-${Date.now()}`, name: "New source", cells: Array(SLOTS).fill(false), kind: "source" as const }];
     saveLog(rows, next);
     say("Source row added.");
   };
@@ -473,6 +477,7 @@ export default function Reports({
   return (
     <div>
       <PageHead
+        className={tab === "production" ? "no-print" : ""}
         kicker="(Shift reports)"
         title="Reports"
         right={
@@ -533,15 +538,17 @@ export default function Reports({
                 >
                   <ChevronRight className="size-4" />
                 </button>
-                <Segmented<ShiftKey>
-                  size="sm"
-                  value={shift}
-                  onChange={setShift}
-                  options={[
-                    { value: "day", label: "Day" },
-                    { value: "night", label: "Night" },
-                  ]}
-                />
+                {tab !== "production" && (
+                  <Segmented<ShiftKey>
+                    size="sm"
+                    value={shift}
+                    onChange={setShift}
+                    options={[
+                      { value: "day", label: "Day" },
+                      { value: "night", label: "Night" },
+                    ]}
+                  />
+                )}
                 <Btn variant="ghost" onClick={() => setDate(todayStr())} disabled={date === todayStr()}>
                   Today
                 </Btn>
@@ -554,7 +561,7 @@ export default function Reports({
         }
       />
 
-      <div className="mb-5 flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label="Report tabs">
+      <div className="no-print mb-5 flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label="Report tabs">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -572,6 +579,10 @@ export default function Reports({
 
       {tab === "adhoc" ? (
         <AdhocMonthly key={adhocMonth} month={adhocMonth} />
+      ) : tab === "production" ? (
+        <Suspense fallback={<div className="min-h-80 rounded-lg border border-line bg-card p-5 font-mono text-xs uppercase text-mut">Loading production summary…</div>}>
+          <ProductionSummary date={date} />
+        </Suspense>
       ) : tab === "fuel" ? (
         <Suspense fallback={<div className="min-h-80 rounded-lg border border-line bg-card p-5 font-mono text-xs uppercase text-mut">Loading fuel usage…</div>}>
           <Actuals embedded date={date} onDateChange={setDate} />
@@ -902,7 +913,7 @@ export default function Reports({
                       {sourceRows.map((row) => (
                         <tr key={row.id}>
                           <td className="border-r border-line2 bg-card px-2">
-                            <span className="block truncate font-mono text-[0.62rem] uppercase text-mut">Source</span>
+                            <span className="block truncate font-mono text-[0.62rem] uppercase text-mut">{row.kind === "location" ? "Location" : "Source"}</span>
                           </td>
                           <td className="border-r border-line2 bg-card px-1">
                             <TextInput
@@ -1017,6 +1028,7 @@ export default function Reports({
               else delete log.activityComments[rowId];
             })}
           />
+          <ProductionEntries key={`production-${reportKey}`} date={date} shift={shift} machineId={machine.id} />
           </div>
           )}
         </div>

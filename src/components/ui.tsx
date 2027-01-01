@@ -249,13 +249,15 @@ export function PageHead({
   kicker,
   title,
   right,
+  className = "",
 }: {
   kicker: string;
   title: string;
   right?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="@container mb-7">
+    <div className={`@container mb-7 ${className}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[0.62rem] uppercase tracking-[0.22em] text-mut">
