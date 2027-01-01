@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   nowShift,
   printReport,
   shiftWin,
   sk,
-  useStore,
+  useStoreActions,
+  useStoreSelector,
   useTick,
   type Machine,
   type MeterReading,
@@ -16,6 +17,7 @@ import {
   type ShiftKey,
   type Stamp,
   type Unit,
+  type State,
 } from "../lib/store";
 import {
   CATS,
@@ -43,11 +45,23 @@ import {
   type Route,
 } from "../components/ui";
 import { SummaryPanel, Timeline } from "../components/ShiftBits";
-import Actuals from "./Actuals";
 import AdhocMonthly from "../components/AdhocMonthly";
+
+const Actuals = lazy(() => import("./Actuals"));
 import { ActivityComments, ReportOperators } from "../components/EquipmentLog";
 import { changeReportTab, visibleReportTabs } from "../lib/report-tabs";
 import { Calendar, ChevronLeft, ChevronRight, Plus, Printer, Radio, RotateCcw, Trash2, X } from "lucide-react";
+
+const selectReportsState = (state: State) => ({
+  act: state.act,
+  adate: state.adate,
+  archivedMachines: state.archivedMachines,
+  dayStart: state.dayStart,
+  machines: state.machines,
+  reportTabs: state.reportTabs,
+  reports: state.reports,
+  shifts: state.shifts,
+});
 
 const SLOT = 15 * 60 * 1000;
 const SLOTS = 48;
@@ -107,8 +121,8 @@ export default function Reports({
   go: (route: Route) => void;
   initialTab?: (typeof TABS)[number]["id"];
 }) {
-  const { s, set, say } = useStore();
-  const now = useTick(1000);
+  const s = useStoreSelector(selectReportsState);
+  const { set, say } = useStoreActions();
 
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(initialTab);
   const [date, setDate] = useState(() => s.adate || todayStr());
@@ -125,6 +139,7 @@ export default function Reports({
 
   const shiftKey = sk(date, shift);
   const rec = s.shifts[shiftKey] ?? null;
+  const now = useTick(1000, rec?.state === "live");
   const tabPreferences = s.reportTabs?.[shiftKey];
   const availableIds = useMemo(() => {
     const savedReportIds = Object.keys(s.reports ?? {})
@@ -558,7 +573,9 @@ export default function Reports({
       {tab === "adhoc" ? (
         <AdhocMonthly key={adhocMonth} month={adhocMonth} />
       ) : tab === "fuel" ? (
-        <Actuals embedded date={date} onDateChange={setDate} />
+        <Suspense fallback={<div className="min-h-80 rounded-lg border border-line bg-card p-5 font-mono text-xs uppercase text-mut">Loading fuel usage…</div>}>
+          <Actuals embedded date={date} onDateChange={setDate} />
+        </Suspense>
       ) : tab === "summary" ? (
         rec ? (
           <div className="space-y-4">

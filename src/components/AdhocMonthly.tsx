@@ -4,12 +4,22 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Download, Filter, Pencil, Search, X } from "lucide-react";
 import {
   downloadXLSX,
-  useStore,
+  useStoreActions,
+  useStoreSelector,
   type AdhocMonthlyEntry,
   type Machine,
   type ShiftKey,
+  type State,
 } from "../lib/store";
 import { Btn, Chip, Field, Modal, Panel, TextInput } from "./ui";
+
+const selectAdhocState = (state: State) => ({
+  machines: state.machines,
+  archivedMachines: state.archivedMachines,
+  adhocMonthly: state.adhocMonthly,
+  adhocMonthlyMachines: state.adhocMonthlyMachines,
+  adhocMonthlyStandbyHeaders: state.adhocMonthlyStandbyHeaders,
+});
 
 const SHIFTS: ShiftKey[] = ["day", "night"];
 const HEADER_HEIGHT = 100;
@@ -116,7 +126,8 @@ function TextCell({
 }
 
 export default function AdhocMonthly({ month }: { month: string }) {
-  const { s, set, say } = useStore();
+  const s = useStoreSelector(selectAdhocState);
+  const { set, say } = useStoreActions();
   const monthEntries = useMemo(() => s.adhocMonthly ?? {}, [s.adhocMonthly]);
   const [machineFilterOpen, setMachineFilterOpen] = useState(false);
   const [machineQuery, setMachineQuery] = useState("");

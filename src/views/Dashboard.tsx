@@ -1,15 +1,14 @@
 "use client";
 
-import { alerts, planCalc, shiftModel, useStore, useTick, lastEv } from "../lib/store";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { alerts, planCalc, shiftModel, useStoreSelector, useTick, lastEv, type State } from "../lib/store";
 import { dl, fmt, pct1, dur, addDays, CODE, CATS, type CatKey } from "../data/ffp";
 import {
   Btn,
   Chip,
-  Donut,
   Kpi,
   PageHead,
   Panel,
-  SimpleBarChart,
   type Route,
 } from "../components/ui";
 import {
@@ -22,13 +21,53 @@ import {
   Gauge,
 } from "lucide-react";
 
+const Donut = lazy(() => import("../components/charts").then((module) => ({ default: module.Donut })));
+const SimpleBarChart = lazy(() => import("../components/charts").then((module) => ({ default: module.SimpleBarChart })));
+
+function ChartPlaceholder({ height = 180, wide = false }: { height?: number; wide?: boolean }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded-lg bg-tint/40 ${wide ? "w-full" : "min-w-[168px] flex-1"}`} style={{ height }} />;
+}
+
+const selectDashboardState = (state: State) => ({
+  act: state.act,
+  archivedMachines: state.archivedMachines,
+  date: state.date,
+  dayStart: state.dayStart,
+  machines: state.machines,
+  plans: state.plans,
+  shifts: state.shifts,
+});
+
 export default function Dashboard({ go }: { go: (r: Route) => void }) {
-  const { s } = useStore();
-  const now = useTick(1000);
+  const s = useStoreSelector(selectDashboardState);
+  const [chartsReady, setChartsReady] = useState(false);
+  useEffect(() => {
+    let complete = false;
+    let timeoutId = 0;
+    let idleId: number | undefined;
+    const reveal = () => {
+      if (complete) return;
+      complete = true;
+      window.clearTimeout(timeoutId);
+      setChartsReady(true);
+    };
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    timeoutId = window.setTimeout(reveal, 350);
+    idleId = idleWindow.requestIdleCallback?.(reveal, { timeout: 350 });
+    return () => {
+      complete = true;
+      window.clearTimeout(timeoutId);
+      if (idleId !== undefined) idleWindow.cancelIdleCallback?.(idleId);
+    };
+  }, []);
 
   const c = planCalc(s, s.date);
   const al = alerts(s);
   const live = Object.values(s.shifts).find((r) => r.state === "live");
+  const now = useTick(1000, Boolean(live));
   const lm = live ? shiftModel(s, live, now) : null;
   const act = s.act[s.date];
   const actual = act ? act.day + act.night : 0;
@@ -160,13 +199,17 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
           >
             <div className="grid flex-1 grid-cols-1 items-center gap-6 @min-[40rem]:grid-cols-2">
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <Donut
-                  data={liveShiftData}
-                  colors={liveShiftColors}
-                  centerText={lm ? String(lm.units.length) : "0"}
-                  centerSubtext="on shift"
-                  valueFormatter={(v) => fmt(v / 3600000, 1) + " h"}
-                />
+                {chartsReady ? (
+                  <Suspense fallback={<ChartPlaceholder />}>
+                    <Donut
+                      data={liveShiftData}
+                      colors={liveShiftColors}
+                      centerText={lm ? String(lm.units.length) : "0"}
+                      centerSubtext="on shift"
+                      valueFormatter={(v) => fmt(v / 3600000, 1) + " h"}
+                    />
+                  </Suspense>
+                ) : <ChartPlaceholder />}
                 <div className="space-y-2">
                   {liveShiftData.map((d, i) => (
                     <div key={d.name} className="flex items-center gap-2">
@@ -221,13 +264,17 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
             bodyClass="flex flex-1 flex-col p-4"
           >
             <div className="mb-6 flex flex-1 flex-wrap items-center justify-center gap-3">
-              <Donut
-                data={fleetStatusData}
-                colors={fleetStatusColors}
-                centerText={String(up)}
-                centerSubtext="available"
-                valueFormatter={(v) => `${v} machine${v === 1 ? "" : "s"}`}
-              />
+              {chartsReady ? (
+                <Suspense fallback={<ChartPlaceholder />}>
+                  <Donut
+                    data={fleetStatusData}
+                    colors={fleetStatusColors}
+                    centerText={String(up)}
+                    centerSubtext="available"
+                    valueFormatter={(v) => `${v} machine${v === 1 ? "" : "s"}`}
+                  />
+                </Suspense>
+              ) : <ChartPlaceholder />}
               <div className="space-y-2">
                 {fleetStatusData.map((d, i) => (
                   <div key={d.name} className="flex items-center justify-between w-24">
@@ -271,15 +318,19 @@ export default function Dashboard({ go }: { go: (r: Route) => void }) {
               </Chip>
             }
           >
-            <SimpleBarChart
-              data={weekData}
-              xAxisKey="name"
-              bars={[
-                { key: "planned", color: "var(--mut)", name: "Planned" },
-                { key: "actual", color: "var(--orange)", name: "Actual" },
-              ]}
-              height={260}
-            />
+            {chartsReady ? (
+              <Suspense fallback={<ChartPlaceholder height={260} wide />}>
+                <SimpleBarChart
+                  data={weekData}
+                  xAxisKey="name"
+                  bars={[
+                    { key: "planned", color: "var(--mut)", name: "Planned" },
+                    { key: "actual", color: "var(--orange)", name: "Actual" },
+                  ]}
+                  height={260}
+                />
+              </Suspense>
+            ) : <ChartPlaceholder height={260} wide />}
           </Panel>
         </div>
 

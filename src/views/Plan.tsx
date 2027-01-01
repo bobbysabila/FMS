@@ -7,8 +7,11 @@ import {
   planCalc,
   planSuggestions,
   printReport,
-  useStore,
+  useStoreActions,
+  useStoreSelector,
+  useFleetActions,
   type PlanMode,
+  type State,
 } from "../lib/store";
 import { addDays, dl, fmt, todayStr } from "../data/ffp";
 import { MACHINE_PRIORITIES, isMachinePriority } from "../data/machines";
@@ -39,8 +42,17 @@ import {
   Wand2,
 } from "lucide-react";
 
+const selectPlanState = (state: State) => ({
+  archivedMachines: state.archivedMachines,
+  date: state.date,
+  machines: state.machines,
+  plans: state.plans,
+});
+
 export default function Plan({ go }: { go: (r: Route) => void }) {
-  const { s, set, say, fleet } = useStore();
+  const s = useStoreSelector(selectPlanState);
+  const { set, say } = useStoreActions();
+  const fleet = useFleetActions();
   const date = s.date;
   const [addId, setAddId] = useState("");
 

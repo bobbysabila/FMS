@@ -1,19 +1,26 @@
 "use client";
 
-import { useState } from "react";
-import { downloadXLSX, shiftModel, useStore } from "../lib/store";
+import { useMemo, useState } from "react";
+import { downloadXLSX, shiftModel, useStoreActions, useStoreSelector, useTick, type State } from "../lib/store";
 import { dl, fmt, pct1 } from "../data/ffp";
 import { Btn, Chip, Empty, PageHead, Panel, type Route } from "../components/ui";
 import { Timeline } from "../components/ShiftBits";
 import { dispatchNav } from "../lib/nav";
 import { ChevronDown, ChevronUp, Download, Radio, Trash2 } from "lucide-react";
 
-export default function Shifts({ go }: { go: (r: Route) => void }) {
-  const { s, set, say } = useStore();
-  const now = Date.now();
-  const [open, setOpen] = useState<string | null>(null);
+const selectShiftsState = (state: State) => ({
+  archivedMachines: state.archivedMachines,
+  dayStart: state.dayStart,
+  machines: state.machines,
+  shifts: state.shifts,
+});
 
-  const list = Object.values(s.shifts).sort((a, b) => b.start - a.start);
+export default function Shifts({ go }: { go: (r: Route) => void }) {
+  const s = useStoreSelector(selectShiftsState);
+  const { set, say } = useStoreActions();
+  const [open, setOpen] = useState<string | null>(null);
+  const list = useMemo(() => Object.values(s.shifts).sort((a, b) => b.start - a.start), [s.shifts]);
+  const now = useTick(1000, list.some((shift) => shift.state === "live"));
 
   const remove = (key: string) => {
     set((d) => delete d.shifts[key]);

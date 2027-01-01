@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { ArrowUpRight, Download, Plus, Search, Trash2 } from "lucide-react";
-import { downloadXLSX, useStore } from "../lib/store";
+import { downloadXLSX, useFleetActions, useStoreActions, useStoreSelector, type State } from "../lib/store";
 import { TYPES } from "../data/ffp";
 import {
   BURN_RATE_LIMIT, FLEET_NUMBER_LIMIT, MACHINE_NAME_LIMIT, MACHINE_PRIORITIES,
@@ -15,6 +15,8 @@ import {
   Btn, Chip, Field, MachineIcon, Modal, PageHead, Panel, Segmented, SelectInput, StatusBadge, TextInput, type Route,
 } from "../components/ui";
 
+const selectRatesState = (state: State) => ({ machines: state.machines });
+
 type SortBy = "id" | "make" | "model" | "type" | "rate" | "status";
 type Dialog = { kind: "add" } | { kind: "remove"; machine: Machine };
 const statusOptions: { value: MStatus; label: string }[] = [
@@ -22,7 +24,9 @@ const statusOptions: { value: MStatus; label: string }[] = [
 ];
 
 export default function Rates({ go }: { go: (route: Route) => void }) {
-  const { s, fleet, say } = useStore();
+  const s = useStoreSelector(selectRatesState);
+  const fleet = useFleetActions();
+  const { say } = useStoreActions();
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
   const [make, setMake] = useState("");

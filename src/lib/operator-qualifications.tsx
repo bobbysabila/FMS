@@ -13,7 +13,7 @@ import {
   type OperatorQualifiers,
   type OperatorRoster,
 } from "../data/operators";
-import { useStore } from "./store";
+import { useStoreActions } from "./store";
 
 const rosterEndpoint = "/api/operators";
 const qualificationsEndpoint = "/api/operator-qualifications";
@@ -99,7 +99,7 @@ function withoutOperator(roster: Roster, operatorId: string): Roster {
 }
 
 export function OperatorQualificationsProvider({ children }: { children: ReactNode }) {
-  const { say } = useStore();
+  const { say } = useStoreActions();
   const [roster, setRoster] = useState<Roster>(loadLocalRoster);
   const [status, setStatus] = useState<Qualifications["status"]>("ready");
   const [attempt, setAttempt] = useState(0);

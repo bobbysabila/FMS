@@ -1,4 +1,5 @@
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import postcss from "postcss";
@@ -7,7 +8,7 @@ import tailwindPlugin from "@tailwindcss/postcss";
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.chdir(root);
 
-// Next runs at /, but the installed Pages app must reopen at the project URL.
+// The Pages app is served below /FMS/, unlike the Next.js app at /.
 const site = new URL("https://bobbysabila.github.io/FMS/");
 const manifest = JSON.parse(await readFile("public/manifest.webmanifest", "utf8"));
 manifest.id = manifest.start_url = manifest.scope = site.pathname;
@@ -15,26 +16,50 @@ manifest.id = manifest.start_url = manifest.scope = site.pathname;
 const css = await postcss([tailwindPlugin()]).process(await readFile("src/app/globals.css", "utf8"), {
   from: "src/app/globals.css",
 });
+const outputDir = "pages-assets";
+await rm(outputDir, { recursive: true, force: true });
+await mkdir(outputDir, { recursive: true });
+
 const result = await build({
   entryPoints: ["src/main.tsx"],
+  outdir: outputDir,
   bundle: true,
+  splitting: true,
   minify: true,
-  format: "iife",
+  format: "esm",
   platform: "browser",
   target: ["es2020"],
-  // Escape the embedded spreadsheet code pages instead of writing raw tabs at EOL.
+  // Escape embedded spreadsheet code pages instead of writing raw tabs at EOL.
   supported: { "template-literal": false },
   write: false,
   jsx: "automatic",
   legalComments: "none",
+  entryNames: "entry-[hash]",
+  chunkNames: "chunk-[hash]",
+  assetNames: "asset-[hash]",
+  metafile: true,
   define: {
     "process.env.NODE_ENV": '"production"',
     "process.env.NEXT_PUBLIC_STATIC_PAGES": '"true"',
   },
 });
 
-const script = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
-const style = css.css.replace(/<\/style/gi, "<\\/style");
+const entryOutput = Object.entries(result.metafile.outputs).find(([, output]) =>
+  output.entryPoint?.endsWith("src/main.tsx")
+)?.[0];
+if (!entryOutput) throw new Error("Could not find the Pages application entry point.");
+
+for (const output of result.outputFiles) {
+  const outputPath = resolve(root, output.path);
+  await mkdir(dirname(outputPath), { recursive: true });
+  await writeFile(outputPath, output.contents);
+}
+
+// Next serves /fonts/... from public/. The Pages site needs project-relative URLs.
+const style = css.css
+  .replace(/url\((["'])\/fonts\/([^"')]+)\1\)/g, "url($1./fonts/$2$1)")
+  .replace(/<\/style/gi, "<\\/style");
+const entryName = entryOutput.replaceAll("\\", "/").split("/").pop();
 const html = `<!doctype html>
 <!-- Generated from src/main.tsx by node scripts/build-pages.mjs. Edit source, then rebuild. -->
 <html lang="en" data-theme="dark">
@@ -53,22 +78,21 @@ const html = `<!doctype html>
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png?v=3" />
   <link rel="icon" type="image/png" sizes="512x512" href="./icons/icon-512.png?v=3" />
   <link rel="shortcut icon" type="image/png" href="./favicon.png?v=3" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="modulepreload" href="./${outputDir}/${entryName}" />
   <title>Fleet Management System</title>
   <script>try{var t=localStorage.getItem("ffp_theme");if(t==="dark"||t==="light")document.documentElement.dataset.theme=t;}catch(e){}</script>
   <style>${style}</style>
 </head>
 <body class="antialiased">
   <div id="root"></div>
-  <script>${script}</script>
+  <script type="module" src="./${outputDir}/${entryName}"></script>
 </body>
 </html>
 `;
 
 await writeFile("index.html", html);
 await cp("public/icons", "icons", { recursive: true });
+await cp("public/fonts", "fonts", { recursive: true });
 await writeFile("manifest.webmanifest", JSON.stringify(manifest, null, 2) + "\n");
 // Older home-screen shortcuts can still point at stale paths inside /FMS/.
 await writeFile("404.html", `<!doctype html>
@@ -82,4 +106,11 @@ await writeFile("404.html", `<!doctype html>
 await cp("public/favicon.png", "favicon.png");
 await cp("public/apple-touch-icon.png", "apple-touch-icon.png");
 await writeFile(".nojekyll", "");
-console.log(`GitHub Pages bundle updated: ${Math.round(Buffer.byteLength(html) / 1024)} KB`);
+
+const jsOutputs = result.outputFiles.filter((file) => file.path.endsWith(".js"));
+const jsBytes = jsOutputs.reduce((total, file) => total + file.contents.byteLength, 0);
+console.log(
+  `GitHub Pages output updated: HTML ${Math.round(Buffer.byteLength(html) / 1024)} KB, ` +
+    `entry ${Math.round(Buffer.byteLength(result.outputFiles.find((file) => file.path.endsWith(entryName))?.contents ?? 0) / 1024)} KB, ` +
+    `${jsOutputs.length} JS files / ${Math.round(jsBytes / 1024)} KB total.`
+);

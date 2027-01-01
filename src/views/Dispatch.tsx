@@ -12,11 +12,13 @@ import {
   shiftWin,
   sk,
   unitOf,
-  useStore,
+  useStoreActions,
+  useStoreSelector,
   useTick,
   type Machine,
   type ShiftKey,
   type Unit,
+  type State,
 } from "../lib/store";
 import { dispatchSummary } from "../lib/dispatch-summary";
 import { DispatchOverview } from "../components/DispatchOverview";
@@ -69,6 +71,14 @@ import {
   X,
 } from "lucide-react";
 
+const selectDispatchState = (state: State) => ({
+  archivedMachines: state.archivedMachines,
+  dayStart: state.dayStart,
+  machines: state.machines,
+  plans: state.plans,
+  shifts: state.shifts,
+});
+
 type MenuState = { id: string; x: number; y: number } | null;
 type OperatorChange = Operator | null | undefined;
 
@@ -85,9 +95,9 @@ const groupForCategory = (category?: CatKey): TumGroup =>
     category === "SB" ? "standby" : category === "BLO" || category === "BL" || category === "PL" ? "down" : "ready";
 
 export default function Dispatch({ go }: { go: (r: Route) => void }) {
-  const { s, set, say } = useStore();
+  const s = useStoreSelector(selectDispatchState);
+  const { set, say } = useStoreActions();
   const { refresh: refreshRoster } = useOperatorQualifications();
-  const now = useTick(1000);
   const init = useMemo(
     () =>
       dispatchNav.date
@@ -118,6 +128,7 @@ export default function Dispatch({ go }: { go: (r: Route) => void }) {
 
   const key = sk(date, shift);
   const rec = s.shifts[key] ?? null;
+  const now = useTick(1000, rec?.state === "live");
   const commentEvent = commentFor ? s.shifts[commentFor.shiftKey]?.units[commentFor.id]?.ev[commentFor.index] : undefined;
   const knownMachines = useMemo(() => new Map(
     [...s.archivedMachines, ...s.machines].map((m) => [m.id, m])
